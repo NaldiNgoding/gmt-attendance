@@ -4,7 +4,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:io';  // untuk File(path).readAsBytes()
+import 'dart:io';
+
 // ============================================================
 // PAGE
 // ============================================================
@@ -93,8 +94,8 @@ class _TimeOffPageState extends State<TimeOffPage> {
   bool _isLoadingTimeOffTypes = false;
   String? _timeOffTypeError;
 
-  DateTime? _requestStartDate;
-  DateTime? _requestEndDate;
+  /// ✅ Single date — bukan range lagi
+  DateTime? _selectedDate;
 
   final TextEditingController _reasonController = TextEditingController();
 
@@ -131,8 +132,6 @@ class _TimeOffPageState extends State<TimeOffPage> {
   // PARSING HELPERS
   // ============================================================
 
-  /// Parse `data` menjadi List<Map>. Mendukung List, Map tunggal,
-  /// Map nested (`data`/`items`), dan menyaring item kosong.
   List<Map<String, dynamic>> _parseDataList(dynamic raw) {
     if (raw == null) return [];
 
@@ -159,10 +158,8 @@ class _TimeOffPageState extends State<TimeOffPage> {
       }
     }
 
-    // Buang Map kosong
     result = result.where((e) => e.isNotEmpty).toList();
 
-    // ✅ Filter: hanya pertahankan item yang punya info untuk ditampilkan
     result = result.where((item) {
       final name = item['timeoff_name']?.toString().trim() ?? '';
       final start = item['date_start']?.toString().trim() ?? '';
@@ -363,12 +360,13 @@ class _TimeOffPageState extends State<TimeOffPage> {
     if (!_validateForm()) return;
 
     final now = DateTime.now();
-    final startDate = _requestStartDate!;
-    final endDate = _requestEndDate!;
+    final selectedDate = _selectedDate!;
+
+    // Expired = akhir hari dari tanggal yang dipilih
     final expiredDate = DateTime(
-      endDate.year,
-      endDate.month,
-      endDate.day,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
       23,
       59,
       59,
@@ -380,8 +378,9 @@ class _TimeOffPageState extends State<TimeOffPage> {
       final body = {
         'empid': _employeeId,
         'timeoffid': _selectedTimeOffType!['id'],
-        'datestart': _formatApiDate(startDate),
-        'dateend': _formatApiDate(endDate),
+        // ✅ Kirim single date — datestart == dateend
+        'datestart': _formatApiDate(selectedDate),
+        'dateend': _formatApiDate(selectedDate),
         'intime': null,
         'outtime': null,
         'reason': _reasonController.text.trim(),
@@ -432,7 +431,8 @@ class _TimeOffPageState extends State<TimeOffPage> {
       _snack('Silakan pilih jenis time-off.');
       return false;
     }
-    if (_requestStartDate == null || _requestEndDate == null) {
+    // ✅ Cek single date saja
+    if (_selectedDate == null) {
       _snack('Silakan pilih tanggal time-off.');
       return false;
     }
@@ -469,11 +469,8 @@ class _TimeOffPageState extends State<TimeOffPage> {
   Future<String?> _encodeAttachment(PlatformFile? file) async {
     if (file == null) return null;
     try {
-      // ✅ Ambil bytes langsung (sudah ada karena withData: true)
       final bytes = file.bytes;
       if (bytes == null || bytes.isEmpty) {
-        // Fallback: kalau bytes null (mis. file besar di Android/iOS),
-        // baca dari path
         if (file.path != null) {
           final fileData = await File(file.path!).readAsBytes();
           if (fileData.isEmpty) return null;
@@ -511,8 +508,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
     _reasonController.clear();
     setState(() {
       _selectedTimeOffType = null;
-      _requestStartDate = null;
-      _requestEndDate = null;
+      _selectedDate = null; // ✅ single
       _selectedAttachments = List<PlatformFile?>.filled(3, null);
       _isSubmittingTimeOff = false;
     });
@@ -1324,19 +1320,11 @@ class _TimeOffPageState extends State<TimeOffPage> {
     );
   }
 
+  /// ✅ Single date field
   Widget _buildRequestDateField(StateSetter setSheetState) {
-    String dateText = 'Pilih tanggal';
-
-    if (_requestStartDate != null) {
-      if (_requestEndDate != null && _requestEndDate != _requestStartDate) {
-        dateText = '${_formatRequestDate(_requestStartDate!)} - '
-            '${_formatRequestDate(_requestEndDate!)}';
-      } else {
-        dateText = _formatRequestDate(_requestStartDate!);
-      }
-    }
-
-    final hasDate = _requestStartDate != null;
+    final hasDate = _selectedDate != null;
+    final dateText =
+        hasDate ? _formatRequestDate(_selectedDate!) : 'Pilih tanggal';
 
     return InkWell(
       onTap: () => _selectRequestDate(setSheetState),
@@ -1412,26 +1400,24 @@ class _TimeOffPageState extends State<TimeOffPage> {
     );
   }
 
+  /// ✅ Single date picker (bukan range)
   Future<void> _selectRequestDate(StateSetter setSheetState) async {
     final now = DateTime.now();
 
-    final picked = await showDateRangePicker(
+    final picked = await showDatePicker(
       context: context,
+      initialDate: _selectedDate ?? now,
       firstDate: now,
       lastDate: DateTime(now.year + 1, 12, 31),
-      initialDateRange: _requestStartDate != null
-          ? DateTimeRange(
-              start: _requestStartDate!,
-              end: _requestEndDate ?? _requestStartDate!,
-            )
-          : null,
+      helpText: 'Pilih tanggal time-off',
+      cancelText: 'Batal',
+      confirmText: 'Pilih',
     );
 
     if (picked == null) return;
 
     setSheetState(() {
-      _requestStartDate = picked.start;
-      _requestEndDate = picked.end;
+      _selectedDate = picked;
     });
   }
 
@@ -1531,24 +1517,21 @@ class _TimeOffPageState extends State<TimeOffPage> {
   ) async {
     try {
       final result = await FilePicker.platform.pickFiles(
-        // ✅
         type: FileType.custom,
         allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
-        withData: true, // ✅ WAJIB: agar file.bytes terisi
+        withData: true,
       );
 
       if (result == null || result.files.isEmpty) return;
 
       final file = result.files.first;
 
-      // ✅ Ambil bytes dari file.bytes (bukan readAsBytes())
       final bytes = file.bytes;
       if (bytes == null) {
         _snack('Gagal membaca file.');
         return;
       }
 
-      // Maksimal 10 MB per file
       const maxFileSize = 10 * 1024 * 1024;
       if (bytes.length > maxFileSize) {
         _snack('Ukuran file maksimal 10 MB.');

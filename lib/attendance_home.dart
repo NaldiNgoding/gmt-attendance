@@ -16,8 +16,9 @@ import 'timeoff.dart';
 import 'package:flutter/cupertino.dart';
 import 'Offline/offline_att.dart';
 
-// Sesuaikan import dengan lokasi file ConnectionService Anda.
+// CEK KONEKSI DAN CACHE DATA
 import 'connection_service.dart';
+import 'offline/home_cache_service.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -33,9 +34,13 @@ class _HomePageState extends State<HomePage> {
   String userId = "";
   String empId = "";
   String userAccount = "";
+  String jobPosition = "";
+  String department = "";
+
   int _selectedNavIndex = 0;
   Map<String, dynamic>? attendanceData;
   Map<String, dynamic>? shiftData;
+  DateTime? _lastCacheAt;
 
   // ==================== OFFLINE QUEUE ====================
   int _pendingCount = 0;
@@ -56,7 +61,6 @@ class _HomePageState extends State<HomePage> {
   static const Color kMutedText = Color(0xFF7A8496);
   static const Color kBorder = Color(0xFFE7EAF0);
 
-  // ==================== CONNECTION COLORS ====================
   static const Color kConnGood = Color(0xFF4CAF50);
   static const Color kConnWeak = Color(0xFFFF9800);
   static const Color kConnOffline = Color(0xFFF44336);
@@ -65,12 +69,10 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _loadUserData().then((_) => _loadHomeData());
+    _bootstrap();
     _refreshPendingCount();
     _updateTime();
 
-    // Listener HANYA untuk auto-sync (bukan untuk rebuild UI).
-    // Rebuild UI ditangani oleh ValueListenableBuilder di build().
     ConnectionService.instance.status.addListener(_onConnectionChanged);
     _lastConnectionStatus = ConnectionService.instance.status.value;
   }
@@ -81,7 +83,17 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  // ==================== CONNECTION LISTENER (AUTO-SYNC ONLY) ====================
+  /// Urutan bootstrap:
+  /// 1. Tampilkan cache lokal dulu (instan, walau offline)
+  /// 2. Baru fetch dari network kalau online
+  Future<void> _bootstrap() async {
+    await _loadUserDataFromCache();
+    _loadHomeDataFromCache();
+    // Fetch network (tidak blocking UI).
+    _refreshFromNetwork();
+  }
+
+  // ==================== CONNECTION LISTENER ====================
   void _onConnectionChanged() {
     if (!mounted) return;
 
@@ -89,15 +101,13 @@ class _HomePageState extends State<HomePage> {
     final previous = _lastConnectionStatus;
     _lastConnectionStatus = current;
 
-    // Auto-sync HANYA ketika transisi dari non-good → good.
-    // Tidak setState di sini — UI sudah di-handle ValueListenableBuilder.
-    if (current == ConnectionStatus.good &&
-        previous != ConnectionStatus.good) {
+    // Saat transisi ke good: auto-sync pending + refresh data + cache
+    if (current == ConnectionStatus.good && previous != ConnectionStatus.good) {
       _autoSyncPending();
+      _refreshFromNetwork();
     }
   }
 
-  // Getter read-only untuk dipakai di _clockIn/_clockOut.
   ConnectionStatus get _connectionStatus =>
       ConnectionService.instance.status.value;
 
@@ -108,41 +118,137 @@ class _HomePageState extends State<HomePage> {
     Future.delayed(const Duration(minutes: 1), _updateTime);
   }
 
-  // ==================== USER DATA ====================
-  Future<void> _loadUserData() async {
+  // ==================== USER DATA (CACHE-FIRST) ====================
+  Future<void> _loadUserDataFromCache() async {
+    // 1️⃣ SharedPreferences = sumber utama (paling cepat & reliable)
     final prefs = await SharedPreferences.getInstance();
+
     if (!mounted) return;
     setState(() {
-      userName = prefs.getString('empname') ?? "Karyawan";
+      userName = prefs.getString('empname') ?? "";
       userId = prefs.getString('userid') ?? "";
       empId = prefs.getString('empid') ?? "";
       userAccount = prefs.getString('username') ?? "";
+      jobPosition = prefs.getString('jobposition') ?? "";
+      department = prefs.getString('department') ?? "";
+    });
+
+    // 2️⃣ Fallback ke Hive kalau prefs kosong
+    if (userName.isEmpty || empId.isEmpty) {
+      final cached = HomeCacheService.instance.loadUser();
+      if (cached != null && mounted) {
+        setState(() {
+          userName = cached['empname']?.toString() ?? userName;
+          userId = cached['userid']?.toString() ?? userId;
+          empId = cached['empid']?.toString() ?? empId;
+          userAccount = cached['username']?.toString() ?? userAccount;
+          jobPosition = cached['jobposition']?.toString() ?? jobPosition;
+          department = cached['department']?.toString() ?? department;
+        });
+      }
+    }
+
+    // 3️⃣ Kalau masih kosong, baru pakai default
+    if (userName.isEmpty && mounted) {
+      setState(() => userName = "Karyawan");
+    }
+  }
+
+  // ==================== HOME DATA (CACHE-FIRST) ====================
+  void _loadHomeDataFromCache() {
+    final cached = HomeCacheService.instance.loadHomeData();
+    if (cached == null) return;
+
+    if (!mounted) return;
+    setState(() {
+      attendanceData = cached['attendance'];
+      shiftData = cached['shift'];
+      _lastCacheAt = DateTime.tryParse(cached['cached_at']?.toString() ?? '');
     });
   }
 
-  Future<void> _loadHomeData() async {
+  Future<void> _refreshFromNetwork() async {
+    // Kalau offline, jangan coba fetch.
+    if (_connectionStatus == ConnectionStatus.offline) return;
+    if (empId.isEmpty) return;
+
     try {
       final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final url = "$kBaseUrl/api/new_gethomedata?employeeid=$empId&date=$today";
       final response =
           await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
 
-      if (response.statusCode == 200) {
-        final json = jsonDecode(response.body);
-        if (json['success'] == true && json['data']['employee'] != null) {
-          if (!mounted) return;
-          setState(() {
-            attendanceData = json['data']['attendance'];
-            shiftData = json['data']['shift'];
-          });
-        }
-      }
+      if (response.statusCode != 200) return;
+
+      final json = jsonDecode(response.body);
+      if (json['success'] != true) return;
+      if (json['data'] == null || json['data']['employee'] == null) return;
+
+      final data = json['data'] as Map<String, dynamic>;
+      final employee = (data['employee'] as Map).cast<String, dynamic>();
+      final shift = data['shift'] as Map?;
+
+      if (!mounted) return;
+      setState(() {
+        attendanceData = data['attendance'];
+        shiftData = data['shift'];
+
+        // Update user fields (kalau ada perubahan dari server).
+        userName = employee['empname']?.toString() ?? userName;
+        userId = employee['userid']?.toString() ?? userId;
+        userAccount = employee['username']?.toString() ?? userAccount;
+        jobPosition = employee['jobposition']?.toString() ?? jobPosition;
+        department = employee['department']?.toString() ?? department;
+
+        _lastCacheAt = DateTime.now();
+      });
+
+      // Simpan ke cache & prefs.
+      await _persistCache(data, employee, shift);
     } catch (_) {
-      // silent fail — biarkan data lama tetap tampil
+      // silent fail — cache tetap tampil
     }
   }
 
-  // ==================== OFFLINE QUEUE HELPERS ====================
+  Future<void> _persistCache(
+    Map<String, dynamic> data,
+    Map<String, dynamic> employee,
+    Map? shift,
+  ) async {
+    // Hive: simpan seluruh home data.
+    await HomeCacheService.instance.saveHomeData(data);
+
+    // Hive: simpan user data.
+    await HomeCacheService.instance.saveUser({
+      'empid': employee['empid']?.toString() ?? empId,
+      'empname': employee['empname']?.toString() ?? userName,
+      'userid': employee['userid']?.toString() ?? userId,
+      'username': employee['username']?.toString() ?? userAccount,
+      'jobposition': employee['jobposition']?.toString() ?? jobPosition,
+      'department': employee['department']?.toString() ?? department,
+      'shiftname': shift?['shiftname']?.toString(),
+    });
+
+    // SharedPreferences: simpan field utama.
+    final prefs = await SharedPreferences.getInstance();
+    if (employee['empname'] != null) {
+      await prefs.setString('empname', employee['empname'].toString());
+    }
+    if (employee['userid'] != null) {
+      await prefs.setString('userid', employee['userid'].toString());
+    }
+    if (employee['username'] != null) {
+      await prefs.setString('username', employee['username'].toString());
+    }
+    if (employee['jobposition'] != null) {
+      await prefs.setString('jobposition', employee['jobposition'].toString());
+    }
+    if (employee['department'] != null) {
+      await prefs.setString('department', employee['department'].toString());
+    }
+  }
+
+  // ==================== OFFLINE QUEUE ====================
   Future<void> _refreshPendingCount() async {
     final count = await OfflineService.pendingCount();
     if (mounted) setState(() => _pendingCount = count);
@@ -151,9 +257,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openOfflineQueue() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const OfflineAttendancePage(),
-      ),
+      MaterialPageRoute(builder: (context) => const OfflineAttendancePage()),
     );
     await _refreshPendingCount();
   }
@@ -165,9 +269,6 @@ class _HomePageState extends State<HomePage> {
     final empName = prefs.getString('empname') ?? "";
     final now = DateTime.now();
 
-    // ------------------------------------------------------------
-    // KALAU OFFLINE → langsung simpan ke antrian
-    // ------------------------------------------------------------
     if (_connectionStatus == ConnectionStatus.offline) {
       await OfflineService.enqueue(
         type: 'clock_in',
@@ -182,9 +283,6 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    // ------------------------------------------------------------
-    // ONLINE → coba kirim ke server
-    // ------------------------------------------------------------
     final url = Uri.parse("$kBaseUrl/api/new_clockin");
     final body = {
       "id": "",
@@ -314,7 +412,7 @@ class _HomePageState extends State<HomePage> {
         );
         await OfflineService.clearSynced();
         await _refreshPendingCount();
-        await _loadHomeData();
+        await _refreshFromNetwork();
       }
     } catch (_) {
       // silent — coba lagi di siklus berikutnya
@@ -323,7 +421,7 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  // ==================== CONNECTION UI HELPERS ====================
+  // ==================== CONNECTION UI ====================
   Color _getConnectionColor(ConnectionStatus status) {
     switch (status) {
       case ConnectionStatus.good:
@@ -516,6 +614,15 @@ class _HomePageState extends State<HomePage> {
     return 'Selamat Malam';
   }
 
+  String _getCacheAgeLabel() {
+    if (_lastCacheAt == null) return '';
+    final diff = DateTime.now().difference(_lastCacheAt!);
+    if (diff.inMinutes < 1) return 'baru saja';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
+    if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+    return '${diff.inDays} hari lalu';
+  }
+
   // ==================== BUILD ====================
   @override
   Widget build(BuildContext context) {
@@ -567,7 +674,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
-        // Banner dirender ulang otomatis saat status berubah.
         SliverToBoxAdapter(
           child: ValueListenableBuilder<ConnectionStatus>(
             valueListenable: ConnectionService.instance.status,
@@ -641,6 +747,22 @@ class _HomePageState extends State<HomePage> {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
+                // Job position / department kalau ada
+                if (jobPosition.isNotEmpty || department.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    [jobPosition, department]
+                        .where((e) => e.isNotEmpty)
+                        .join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 7),
                 Text(
                   DateFormat('EEEE, d MMMM yyyy').format(_currentTime),
@@ -654,8 +776,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(width: 12),
-
-          // ==================== BADGE ANTRIAN ====================
           if (_pendingCount > 0)
             GestureDetector(
               onTap: _openOfflineQueue,
@@ -689,7 +809,6 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-
           GestureDetector(
             onTap: _openProfile,
             child: Container(
@@ -823,7 +942,6 @@ class _HomePageState extends State<HomePage> {
     final isOffline = status == ConnectionStatus.offline;
     final hasPending = _pendingCount > 0;
 
-    // Kalau online & tidak ada pending → sembunyikan
     if (!isOffline && !hasPending) return const SizedBox.shrink();
 
     final isOnlineSync = !isOffline && hasPending;
@@ -891,8 +1009,8 @@ class _HomePageState extends State<HomePage> {
                 else if (isOffline)
                   OutlinedButton.icon(
                     onPressed: _openOfflineQueue,
-                    icon: const Icon(CupertinoIcons.tray_arrow_up_fill,
-                        size: 16),
+                    icon:
+                        const Icon(CupertinoIcons.tray_arrow_up_fill, size: 16),
                     label: const Text('Lihat Offline Attendance'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: kConnOffline,
@@ -964,6 +1082,9 @@ class _HomePageState extends State<HomePage> {
 
   // ==================== SHIFT CARD ====================
   Widget _buildShiftCard() {
+    final isOffline = _connectionStatus == ConnectionStatus.offline;
+    final hasCache = _lastCacheAt != null;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -1027,6 +1148,26 @@ class _HomePageState extends State<HomePage> {
                 ),
             ],
           ),
+
+          // Indikator cache saat offline
+          if (isOffline && hasCache) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(CupertinoIcons.time, size: 11, color: kMutedText),
+                const SizedBox(width: 4),
+                Text(
+                  'Data tersimpan • sync ${_getCacheAgeLabel()}',
+                  style: const TextStyle(
+                    color: kMutedText,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ],
+
           const SizedBox(height: 20),
           Row(
             children: [
@@ -1087,142 +1228,21 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 18),
           Row(
             children: [
-              // ==================== CLOCK IN ====================
               Expanded(
                 child: _buildActionButton(
                   icon: Icons.login_rounded,
                   label: 'Clock In',
                   color: kSuccess,
-                  onTap: () async {
-                    final result = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const CheckLocationPage(isCheckIn: true),
-                      ),
-                    );
-
-                    if (result == null || result['canProceed'] != true) {
-                      return;
-                    }
-
-                    final File? photo = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => CameraPage(
-                          isCheckIn: true,
-                          employeeId: result['employeeId'],
-                          employeeName: result['employeeName'],
-                          attendanceId: result['attendanceId'],
-                          locationData: result['locationData'],
-                          currentPosition: result['currentPosition'],
-                          canCheckInOut: result['canCheckInOut'],
-                        ),
-                      ),
-                    );
-
-                    if (photo == null) return;
-
-                    final bytes = await photo.readAsBytes();
-                    final base64Image = base64Encode(bytes);
-
-                    final wasOffline =
-                        _connectionStatus == ConnectionStatus.offline;
-
-                    try {
-                      await _clockIn(base64Image);
-
-                      if (wasOffline) {
-                        _showOfflineDialog(
-                          "Check In Tersimpan (Offline)",
-                          "Data absensi Anda sudah tersimpan di perangkat. "
-                              "Akan otomatis terkirim saat koneksi kembali.",
-                        );
-                      } else {
-                        _showSuccessDialog(
-                          "Check In Berhasil",
-                          "Anda berhasil melakukan Check In.",
-                        );
-                        await _loadHomeData();
-                      }
-                    } catch (_) {
-                      _showOfflineDialog(
-                        "Check In Tersimpan (Gagal Kirim)",
-                        "Koneksi terputus. Data sudah disimpan lokal "
-                            "dan akan dikirim otomatis nanti.",
-                      );
-                    }
-                  },
+                  onTap: () => _handleClockAction(isCheckIn: true),
                 ),
               ),
               const SizedBox(width: 12),
-
-              // ==================== CLOCK OUT ====================
               Expanded(
                 child: _buildActionButton(
                   icon: Icons.logout_rounded,
                   label: 'Clock Out',
                   color: kWarning,
-                  onTap: () async {
-                    final result = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const CheckLocationPage(isCheckIn: false),
-                      ),
-                    );
-
-                    if (result == null || result['canProceed'] != true) {
-                      return;
-                    }
-
-                    final File? photo = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => CameraPage(
-                          isCheckIn: false,
-                          employeeId: result['employeeId'],
-                          employeeName: result['employeeName'],
-                          attendanceId: result['attendanceId'],
-                          locationData: result['locationData'],
-                          currentPosition: result['currentPosition'],
-                          canCheckInOut: result['canCheckInOut'],
-                        ),
-                      ),
-                    );
-
-                    if (photo == null) return;
-
-                    final bytes = await photo.readAsBytes();
-                    final base64Image = base64Encode(bytes);
-
-                    final wasOffline =
-                        _connectionStatus == ConnectionStatus.offline;
-
-                    try {
-                      await _clockOut(base64Image);
-
-                      if (wasOffline) {
-                        _showOfflineDialog(
-                          "Check Out Tersimpan (Offline)",
-                          "Data absensi Anda sudah tersimpan di perangkat. "
-                              "Akan otomatis terkirim saat koneksi kembali.",
-                        );
-                      } else {
-                        _showSuccessDialog(
-                          "Check Out Berhasil",
-                          "Anda berhasil melakukan Check Out.",
-                        );
-                        await _loadHomeData();
-                      }
-                    } catch (_) {
-                      _showOfflineDialog(
-                        "Check Out Tersimpan (Gagal Kirim)",
-                        "Koneksi terputus. Data sudah disimpan lokal "
-                            "dan akan dikirim otomatis nanti.",
-                      );
-                    }
-                  },
+                  onTap: () => _handleClockAction(isCheckIn: false),
                 ),
               ),
             ],
@@ -1230,6 +1250,70 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
     );
+  }
+
+  // Helper biar duplikasi Clock In/Out hilang
+  Future<void> _handleClockAction({required bool isCheckIn}) async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CheckLocationPage(isCheckIn: isCheckIn),
+      ),
+    );
+
+    if (result == null || result['canProceed'] != true) return;
+
+    final File? photo = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CameraPage(
+          isCheckIn: isCheckIn,
+          employeeId: result['employeeId'],
+          employeeName: result['employeeName'],
+          attendanceId: result['attendanceId'],
+          locationData: result['locationData'],
+          currentPosition: result['currentPosition'],
+          canCheckInOut: result['canCheckInOut'],
+        ),
+      ),
+    );
+
+    if (photo == null) return;
+
+    final bytes = await photo.readAsBytes();
+    final base64Image = base64Encode(bytes);
+
+    final wasOffline = _connectionStatus == ConnectionStatus.offline;
+
+    try {
+      if (isCheckIn) {
+        await _clockIn(base64Image);
+      } else {
+        await _clockOut(base64Image);
+      }
+
+      if (!mounted) return;
+      if (wasOffline) {
+        _showOfflineDialog(
+          "${isCheckIn ? 'Check In' : 'Check Out'} Tersimpan (Offline)",
+          "Data absensi Anda sudah tersimpan di perangkat. "
+              "Akan otomatis terkirim saat koneksi kembali.",
+        );
+      } else {
+        _showSuccessDialog(
+          "${isCheckIn ? 'Check In' : 'Check Out'} Berhasil",
+          "Anda berhasil melakukan ${isCheckIn ? 'Check In' : 'Check Out'}.",
+        );
+        await _refreshFromNetwork();
+      }
+    } catch (_) {
+      if (!mounted) return;
+      _showOfflineDialog(
+        "${isCheckIn ? 'Check In' : 'Check Out'} Tersimpan (Gagal Kirim)",
+        "Koneksi terputus. Data sudah disimpan lokal "
+            "dan akan dikirim otomatis nanti.",
+      );
+    }
   }
 
   Widget _buildActionButton({
@@ -1411,7 +1495,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ],
-          )
+          ),
         ],
       ),
     );

@@ -8,7 +8,12 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/cupertino.dart';
+
 import 'succes_screen.dart';
+import 'connection_service.dart';
+import 'Offline/offline_att.dart'; // sesuaikan path OfflineService
 
 class CameraPage extends StatefulWidget {
   final bool isCheckIn;
@@ -39,13 +44,11 @@ class _CameraPageState extends State<CameraPage> {
   bool isCameraReady = false;
   bool isLoading = false;
 
-  // ── ML Kit face detector ─────────────────────────────────────────────────
   FaceDetector? _faceDetector;
   bool _processingFrame = false;
   bool _faceDetected = false;
   DateTime _lastFrameTime = DateTime.now();
 
-  // ── Platform helper ─────────────────────────────────────────────────────
   bool get _isMobile =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -62,7 +65,7 @@ class _CameraPageState extends State<CameraPage> {
           enableLandmarks: false,
           enableClassification: false,
           performanceMode: FaceDetectorMode.fast,
-          minFaceSize: 0.05, // longgar — deteksi wajah kecil sekalipun
+          minFaceSize: 0.05,
         ),
       );
     }
@@ -86,9 +89,7 @@ class _CameraPageState extends State<CameraPage> {
   Future<void> initCam() async {
     try {
       final cameras = await availableCameras();
-      if (cameras.isEmpty) {
-        throw Exception('Tidak ada kamera yang tersedia');
-      }
+      if (cameras.isEmpty) throw Exception('Tidak ada kamera yang tersedia');
 
       final front = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.front,
@@ -114,13 +115,11 @@ class _CameraPageState extends State<CameraPage> {
       );
 
       await controller!.initialize();
-
       if (!mounted) return;
 
       if (_isMobile) {
         controller!.startImageStream(_processCameraImage);
       } else {
-        // Web/Desktop: skip face detection
         _faceDetected = true;
       }
 
@@ -135,21 +134,17 @@ class _CameraPageState extends State<CameraPage> {
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Error kamera: $e"),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text("Error kamera: $e"), backgroundColor: Colors.red),
       );
     }
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  //  FACE DETECTION — Longgar, cuma cek ADA wajah
+  //  FACE DETECTION (tidak berubah)
   // ══════════════════════════════════════════════════════════════════════════
   Future<void> _processCameraImage(CameraImage image) async {
     if (!_isMobile || _faceDetector == null) return;
 
-    // Throttle ~5 fps
     final now = DateTime.now();
     if (now.difference(_lastFrameTime).inMilliseconds < 200) return;
     if (_processingFrame) return;
@@ -165,11 +160,7 @@ class _CameraPageState extends State<CameraPage> {
       }
 
       final faces = await _faceDetector!.processImage(inputImage);
-
-      // Validasi minimal: ADA minimal 1 wajah
       final bool detected = faces.isNotEmpty;
-
-      debugPrint("[Face] detected=$detected, count=${faces.length}");
 
       if (!mounted) {
         _processingFrame = false;
@@ -189,7 +180,6 @@ class _CameraPageState extends State<CameraPage> {
     }
   }
 
-  /// Konversi CameraImage → InputImage untuk ML Kit
   InputImage? _toInputImage(CameraImage image) {
     if (!_isMobile) return null;
 
@@ -226,8 +216,8 @@ class _CameraPageState extends State<CameraPage> {
 
     final format = InputImageFormatValue.fromRawValue(image.format.raw);
     if (format == null) return null;
-
     if (image.planes.isEmpty) return null;
+
     final plane = image.planes.first;
 
     return InputImage.fromBytes(
@@ -249,7 +239,6 @@ class _CameraPageState extends State<CameraPage> {
       return;
     }
 
-    // Validasi: hanya cek wajah terdeteksi (mobile)
     if (_isMobile && !_faceDetected) {
       _showWarning('Wajah tidak terdeteksi. Posisikan wajah di dalam frame.');
       return;
@@ -265,7 +254,7 @@ class _CameraPageState extends State<CameraPage> {
       final XFile image = await controller!.takePicture();
       final bytes = await image.readAsBytes();
 
-      // Re-validate foto hasil (mobile) — longgar
+      // Re-validate foto (mobile)
       if (_isMobile && _faceDetector != null) {
         final inputImage = InputImage.fromFilePath(image.path);
         final faces = await _faceDetector!.processImage(inputImage);
@@ -277,16 +266,10 @@ class _CameraPageState extends State<CameraPage> {
           _restartStream();
           return;
         }
-        // Kalau ada wajah (walau > 1), lanjut aja
       }
 
       final base64Image = base64Encode(bytes);
-
-      if (widget.isCheckIn) {
-        await _checkIn(base64Image);
-      } else {
-        await _checkOut(base64Image);
-      }
+      await _submitAttendance(base64Image);
     } catch (e, st) {
       debugPrint("Error taking picture: $e\n$st");
       if (!mounted) return;
@@ -297,157 +280,235 @@ class _CameraPageState extends State<CameraPage> {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  //  API CALLS
+  //  SUBMIT ATTENDANCE — Offline-aware
   // ══════════════════════════════════════════════════════════════════════════
-  Future<void> _checkIn(String base64Image) async {
-    try {
-      final now = DateFormat('HH:mm:ss').format(DateTime.now());
-      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-      final requestTime = DateTime.now().toIso8601String();
+  Future<void> _submitAttendance(String base64Image) async {
+    final now = DateFormat('HH:mm:ss').format(DateTime.now());
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final requestTime = DateTime.now().toIso8601String();
 
-      final attendanceStatus =
-          widget.canCheckInOut ? "Present" : "Waiting Approval";
-      final description = widget.canCheckInOut
-          ? "Check In dalam area lokasi"
-          : "Check In di luar area lokasi - memerlukan persetujuan";
+    final status = ConnectionService.instance.status.value;
+    final isOffline = status == ConnectionStatus.offline;
 
-      final response = await http.post(
-        Uri.parse("http://localhost:8000/api/new_clockin"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({
-          "id": widget.attendanceId,
-          "employeeid": widget.employeeId,
-          "employeename": widget.employeeName,
-          "date": today,
-          "checkin": now,
-          "createdby": widget.employeeName,
-          "createddate": requestTime,
-          "status": attendanceStatus,
-          "ext": "jpg",
-          "data": base64Image,
-          "locationsettingname":
-              widget.locationData["locationname"] ?? "Head Office",
-          "locationaddress": widget.locationData["address"] ?? "",
-          "locationcoordinate":
-              "${widget.currentPosition.latitude},${widget.currentPosition.longitude}",
-          "description": description,
-          "requesttime": requestTime,
-        }),
+    // ------------------------------------------------------------
+    // 1️⃣ OFFLINE → enqueue langsung
+    // ------------------------------------------------------------
+    if (isOffline) {
+      await _enqueueToOffline(base64Image);
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      _showOfflineDialog(
+        isCheckIn: widget.isCheckIn,
+        wasOffline: true,
       );
+      return;
+    }
+
+    // ------------------------------------------------------------
+    // 2️⃣ ONLINE → coba POST ke server
+    // ------------------------------------------------------------
+    final attendanceStatus =
+        widget.canCheckInOut ? "Present" : "Waiting Approval";
+    final description = widget.canCheckInOut
+        ? "${widget.isCheckIn ? 'Check In' : 'Check Out'} dalam area lokasi"
+        : "${widget.isCheckIn ? 'Check In' : 'Check Out'} di luar area lokasi - memerlukan persetujuan";
+
+    final endpoint = widget.isCheckIn
+        ? "$kBaseUrl/api/new_clockin"
+        : "$kBaseUrl/api/new_clockout";
+
+    final body = {
+      "id": widget.attendanceId,
+      "employeeid": widget.employeeId,
+      "employeename": widget.employeeName,
+      "date": today,
+      if (widget.isCheckIn) "checkin": now else "checkout": now,
+      "createdby": widget.employeeName,
+      "createddate": requestTime,
+      "status": attendanceStatus,
+      "ext": "jpg",
+      "data": base64Image,
+      "locationsettingname":
+          widget.locationData["locationname"] ?? "Head Office",
+      "locationaddress": widget.locationData["address"] ?? "",
+      "locationcoordinate":
+          "${widget.currentPosition.latitude},${widget.currentPosition.longitude}",
+      "description": description,
+      "requesttime": requestTime,
+    };
+
+    try {
+      final response = await http
+          .post(
+            Uri.parse(endpoint),
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 30));
 
       if (!mounted) return;
 
       if (response.statusCode == 200) {
         final result = jsonDecode(response.body);
         if (result['success'] == true) {
-          _navigateToSuccess(
-            title: "Check In Berhasil!",
-            message: "Anda telah berhasil melakukan check in.",
-            time: now,
-            isCheckIn: true,
-          );
-        } else {
-          _showError(result['message'] ?? "Check In gagal");
           setState(() => isLoading = false);
-          _restartStream();
+          _navigateToSuccess(time: now);
+          return;
         }
-      } else {
-        _showError("Check In gagal: ${response.body}");
+
+        // Server tolak (misal validasi) → tampilkan pesan, JANGAN enqueue
+        _showError(result['message'] ?? "Gagal");
         setState(() => isLoading = false);
         _restartStream();
+        return;
       }
-    } catch (e) {
-      _showError("Error: $e");
-      setState(() => isLoading = false);
-      _restartStream();
-    }
-  }
 
-  Future<void> _checkOut(String base64Image) async {
-    try {
-      final now = DateFormat('HH:mm:ss').format(DateTime.now());
-      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-      final requestTime = DateTime.now().toIso8601String();
-
-      final attendanceStatus =
-          widget.canCheckInOut ? "Present" : "Waiting Approval";
-      final description = widget.canCheckInOut
-          ? "Check Out dalam area lokasi"
-          : "Check Out di luar area lokasi - memerlukan persetujuan";
-
-      final response = await http.post(
-        Uri.parse("http://localhost:8000/api/new_clockout"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({
-          "id": widget.attendanceId,
-          "employeeid": widget.employeeId,
-          "date": today,
-          "checkout": now,
-          "createdby": widget.employeeName,
-          "createddate": requestTime,
-          "status": attendanceStatus,
-          "ext": "jpg",
-          "data": base64Image,
-          "locationsettingname":
-              widget.locationData["locationname"] ?? "Head Office",
-          "locationaddress": widget.locationData["address"] ?? "",
-          "locationcoordinate":
-              "${widget.currentPosition.latitude},${widget.currentPosition.longitude}",
-          "description": description,
-          "requesttime": requestTime,
-        }),
-      );
-
+      // HTTP non-200 → coba enqueue sebagai fallback
+      await _enqueueToOffline(base64Image);
       if (!mounted) return;
-
-      if (response.statusCode == 200) {
-        final result = jsonDecode(response.body);
-        if (result['success'] == true) {
-          _navigateToSuccess(
-            title: "Check Out Berhasil!",
-            message: "Anda telah berhasil melakukan check out.",
-            time: now,
-            isCheckIn: false,
-          );
-        } else {
-          _showError(result['message'] ?? "Check Out gagal");
-          setState(() => isLoading = false);
-          _restartStream();
-        }
-      } else {
-        _showError("Check Out gagal: ${response.body}");
-        setState(() => isLoading = false);
-        _restartStream();
-      }
-    } catch (e) {
-      _showError("Error: $e");
       setState(() => isLoading = false);
-      _restartStream();
+      _showOfflineDialog(
+        isCheckIn: widget.isCheckIn,
+        wasOffline: false,
+        serverMessage: "Server response ${response.statusCode}",
+      );
+    } catch (e) {
+      debugPrint("[CameraPage] POST gagal: $e");
+      // Network error → enqueue
+      await _enqueueToOffline(base64Image);
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      _showOfflineDialog(
+        isCheckIn: widget.isCheckIn,
+        wasOffline: false,
+        serverMessage: e.toString(),
+      );
     }
   }
 
-  void _navigateToSuccess({
-    required String title,
-    required String message,
-    required String time,
-    required bool isCheckIn,
-  }) {
+  Future<void> _enqueueToOffline(String base64Image) async {
+    final prefs = await SharedPreferences.getInstance();
+    final empId = prefs.getString('empid') ?? widget.employeeId;
+    final empName = prefs.getString('empname') ?? widget.employeeName;
+
+    await OfflineService.enqueue(
+      type: widget.isCheckIn ? 'clock_in' : 'clock_out',
+      employeeId: empId,
+      employeeName: empName,
+      base64Image: base64Image,
+      locationName: widget.locationData["locationname"] ?? "Head Office",
+      locationAddress: widget.locationData["address"] ?? "",
+      locationCoordinate:
+          "${widget.currentPosition.latitude},${widget.currentPosition.longitude}",
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  DIALOG & NAVIGATION
+  // ══════════════════════════════════════════════════════════════════════════
+  void _navigateToSuccess({required String time}) {
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
         builder: (_) => SuccessScreen(
-          title: title,
-          message: message,
+          title: widget.isCheckIn ? "Check In Berhasil!" : "Check Out Berhasil!",
+          message: widget.isCheckIn
+              ? "Anda telah berhasil melakukan check in."
+              : "Anda telah berhasil melakukan check out.",
           employeeName: widget.employeeName,
           time: time,
-          isCheckIn: isCheckIn,
+          isCheckIn: widget.isCheckIn,
           needsApproval: !widget.canCheckInOut,
           employeeId: widget.employeeId,
           employeeNameParam: widget.employeeName,
         ),
       ),
       (route) => false,
+    );
+  }
+
+  void _showOfflineDialog({
+    required bool isCheckIn,
+    required bool wasOffline,
+    String? serverMessage,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF9800).withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  CupertinoIcons.tray_arrow_up_fill,
+                  color: Color(0xFFFF9800),
+                  size: 42,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                "${isCheckIn ? 'Check In' : 'Check Out'} Tersimpan",
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                wasOffline
+                    ? "Anda sedang offline. Data absensi sudah tersimpan "
+                        "di perangkat dan akan otomatis terkirim saat "
+                        "koneksi kembali."
+                    : "Koneksi terputus saat mengirim. Data sudah disimpan "
+                        "lokal dan akan dikirim otomatis nanti.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: Colors.grey.shade600, fontSize: 13),
+              ),
+              if (serverMessage != null && serverMessage.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  serverMessage,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: Colors.grey.shade500, fontSize: 11),
+                ),
+              ],
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    Navigator.pop(context); // kembali ke HomePage
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E88E5),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    "OK",
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -478,9 +539,8 @@ class _CameraPageState extends State<CameraPage> {
   // ══════════════════════════════════════════════════════════════════════════
   //  UI HELPERS
   // ══════════════════════════════════════════════════════════════════════════
-  Color get _frameColor {
-    return _faceDetected ? Colors.green : Colors.white.withValues(alpha: 0.5);
-  }
+  Color get _frameColor =>
+      _faceDetected ? Colors.green : Colors.white.withValues(alpha: 0.5);
 
   String get _faceHint {
     if (kIsWeb) return 'Posisikan wajah di dalam frame';
@@ -489,7 +549,7 @@ class _CameraPageState extends State<CameraPage> {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  //  BUILD
+  //  BUILD (tidak berubah, hanya tombol shutter ikut disabled saat isLoading)
   // ══════════════════════════════════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
@@ -516,7 +576,6 @@ class _CameraPageState extends State<CameraPage> {
           if (isCameraReady && !isLoading && controller != null)
             CameraPreview(controller!),
 
-          // Judul
           Positioned(
             top: 40,
             child: Column(
@@ -540,7 +599,6 @@ class _CameraPageState extends State<CameraPage> {
             ),
           ),
 
-          // Hint
           Positioned(
             top: 120,
             child: Column(
@@ -567,7 +625,6 @@ class _CameraPageState extends State<CameraPage> {
             ),
           ),
 
-          // Frame oval
           Positioned(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
@@ -592,7 +649,6 @@ class _CameraPageState extends State<CameraPage> {
             ),
           ),
 
-          // Status badge
           Positioned(
             bottom: 120,
             child: Container(
@@ -625,7 +681,6 @@ class _CameraPageState extends State<CameraPage> {
             ),
           ),
 
-          // Tombol shutter
           Positioned(
             bottom: 40,
             child: GestureDetector(
@@ -658,7 +713,6 @@ class _CameraPageState extends State<CameraPage> {
             ),
           ),
 
-          // Radius badge
           Positioned(
             bottom: 130,
             right: 20,
@@ -669,7 +723,9 @@ class _CameraPageState extends State<CameraPage> {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                widget.canCheckInOut ? "✓ Dalam Radius" : "⚠ Perlu Persetujuan",
+                widget.canCheckInOut
+                    ? "✓ Dalam Radius"
+                    : "⚠ Perlu Persetujuan",
                 style: TextStyle(
                   color: widget.canCheckInOut ? Colors.green : Colors.orange,
                   fontSize: 12,
