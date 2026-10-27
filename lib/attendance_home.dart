@@ -15,6 +15,7 @@ import 'att_approval.dart';
 import 'timeoff.dart';
 import 'package:flutter/cupertino.dart';
 import 'Offline/offline_att.dart';
+import 'subordinates.dart';
 
 // CEK KONEKSI DAN CACHE DATA
 import 'connection_service.dart';
@@ -101,7 +102,8 @@ class _HomePageState extends State<HomePage> {
     final previous = _lastConnectionStatus;
     _lastConnectionStatus = current;
 
-    // Saat transisi ke good: auto-sync pending + refresh data + cache
+    // Auto-sync HANYA ketika transisi dari non-good → good.
+    // Tidak setState di sini — UI sudah di-handle ValueListenableBuilder.
     if (current == ConnectionStatus.good && previous != ConnectionStatus.good) {
       _autoSyncPending();
       _refreshFromNetwork();
@@ -585,6 +587,26 @@ class _HomePageState extends State<HomePage> {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const ProfilePage()),
+    );
+  }
+
+  void _openSubordinate() {
+    if (empId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Employee ID tidak ditemukan.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SubordinatePage(
+          employeeId: empId,
+        ),
+      ),
     );
   }
 
@@ -1486,10 +1508,10 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(width: 18),
                   Expanded(
                     child: _buildMenuItem(
-                      icon: CupertinoIcons.person_solid,
-                      title: 'Profil',
+                      icon: CupertinoIcons.group_solid,
+                      title: 'Subordinates',
                       color: kSecondary,
-                      onTap: _openProfile,
+                      onTap: _openSubordinate,
                     ),
                   ),
                 ],
