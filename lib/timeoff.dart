@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'transcuti.dart';
-import 'dart:io';  // untuk File(path).readAsBytes()
+import 'dart:io'; // untuk File(path).readAsBytes()
+
 // ============================================================
 // PAGE
 // ============================================================
@@ -104,6 +105,10 @@ class _TimeOffPageState extends State<TimeOffPage> {
 
   bool _isSubmittingTimeOff = false;
 
+  /// Guard tambahan di level instance — mencegah dobel submit walaupun
+  /// setState belum sempat render tombol disabled.
+  bool _submitInFlight = false;
+
   // ============================================================
   // LIFECYCLE
   // ============================================================
@@ -159,17 +164,60 @@ class _TimeOffPageState extends State<TimeOffPage> {
     }
 
     result = result.where((e) => e.isNotEmpty).toList();
+
     // ✅ Filter: hanya pertahankan item yang punya info untuk ditampilkan
     result = result.where((item) {
-      final name = (item['timeoffname'] ?? '').toString().trim();
-      final start = item['date_start']?.toString().trim() ?? '';
-      final end = item['date_end']?.toString().trim() ?? '';
+      final name = (item['timeoffname'] ?? item['timeoff_name'] ?? '')
+          .toString()
+          .trim();
+      final start =
+          (item['date_start'] ?? item['datestart'] ?? '').toString().trim();
+      final end =
+          (item['date_end'] ?? item['dateend'] ?? '').toString().trim();
 
       final hasName = name.isNotEmpty && name != '-' && name != '--';
       final hasDate = (start.isNotEmpty && start != '-' && start != '--') ||
           (end.isNotEmpty && end != '-' && end != '--');
 
       return hasName || hasDate;
+    }).toList();
+
+    // ✅ DEDUPLIKASI — buang item dengan identitas yang sama.
+    // Pakai beberapa kunci berurutan supaya tetap jalan walaupun API
+    // mengirim id dengan nama berbeda (id / timeoff_id / dsb).
+    final seen = <String>{};
+    result = result.where((item) {
+      final id = (item['id'] ??
+              item['timeoff_id'] ??
+              item['timeoffdata_id'] ??
+              '')
+          .toString()
+          .trim();
+
+      String key;
+
+      if (id.isNotEmpty) {
+        key = 'id::$id';
+      } else {
+        // Fallback: kombinasi field yang paling unik
+        final name =
+            (item['timeoffname'] ?? item['timeoff_name'] ?? '').toString();
+        final start =
+            (item['date_start'] ?? item['datestart'] ?? '').toString();
+        final end = (item['date_end'] ?? item['dateend'] ?? '').toString();
+        final reason = (item['reason'] ?? '').toString();
+        final created = (item['created_date'] ??
+                item['createddate'] ??
+                item['createddate'] ??
+                '')
+            .toString();
+
+        key = 'fb::$name|$start|$end|$reason|$created';
+      }
+
+      if (seen.contains(key)) return false;
+      seen.add(key);
+      return true;
     }).toList();
 
     return result;
@@ -284,6 +332,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
             json['message']?.toString() ?? 'Gagal mengambil riwayat');
       }
 
+      // ✅ _parseDataList sudah deduplikasi
       final parsed = _parseDataList(json['data']);
 
       if (!mounted) return;
@@ -356,8 +405,21 @@ class _TimeOffPageState extends State<TimeOffPage> {
   // API — SUBMIT TIME-OFF
   // ============================================================
 
+  /// Dipanggil dari tombol. Guard ganda:
+  /// 1. `_submitInFlight` (instance flag) — mencegah dobel tap sebelum render.
+  /// 2. `_isSubmittingTimeOff` — untuk state UI.
   Future<void> _submitTimeOff(StateSetter setSheetState) async {
-    if (!_validateForm()) return;
+    if (_submitInFlight) return;
+
+    // ✅ Set flag SEBELUM validasi — kalau tidak valid tetap reset.
+    _submitInFlight = true;
+    setSheetState(() => _isSubmittingTimeOff = true);
+
+    if (!_validateForm()) {
+      _submitInFlight = false;
+      setSheetState(() => _isSubmittingTimeOff = false);
+      return;
+    }
 
     final now = DateTime.now();
     final selectedDate = _selectedDate!;
@@ -371,8 +433,6 @@ class _TimeOffPageState extends State<TimeOffPage> {
       59,
       59,
     );
-
-    setSheetState(() => _isSubmittingTimeOff = true);
 
     try {
       final body = {
@@ -421,8 +481,11 @@ class _TimeOffPageState extends State<TimeOffPage> {
             responseData['message'] ?? 'Gagal mengajukan Time-Off.');
       }
     } catch (e) {
-      setSheetState(() => _isSubmittingTimeOff = false);
-      _snack('Gagal mengajukan Time-Off: $e');
+      if (mounted) {
+        setSheetState(() => _isSubmittingTimeOff = false);
+        _submitInFlight = false;
+        _snack('Gagal mengajukan Time-Off: $e');
+      }
     }
   }
 
@@ -512,6 +575,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
       _selectedAttachments = List<PlatformFile?>.filled(3, null);
       _isSubmittingTimeOff = false;
     });
+    _submitInFlight = false;
   }
 
   // ============================================================
@@ -1244,8 +1308,10 @@ class _TimeOffPageState extends State<TimeOffPage> {
       width: double.infinity,
       height: 48,
       child: ElevatedButton(
-        onPressed:
-            _isSubmittingTimeOff ? null : () => _submitTimeOff(setSheetState),
+        // ✅ Tombol disable berdasarkan _isSubmittingTimeOff ATAU _submitInFlight
+        onPressed: (_isSubmittingTimeOff || _submitInFlight)
+            ? null
+            : () => _submitTimeOff(setSheetState),
         style: ElevatedButton.styleFrom(
           backgroundColor: kNavy,
           foregroundColor: Colors.white,

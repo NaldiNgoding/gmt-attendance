@@ -176,51 +176,100 @@ class _LoginPageState extends State<LoginPage>
         body: {"email": email, "password": password},
       );
 
+      // ── DEBUG: log mentah supaya kelihatan isi response ──
+      debugPrint("STATUS: ${response.statusCode}");
+      debugPrint("BODY  : ${response.body}");
+
       dynamic data;
       try {
         data = json.decode(response.body);
       } catch (_) {
-        if (mounted) setState(() => _loading = false);
+        if (mounted) {
+          setState(() => _loading = false);
+          _showError("Response bukan JSON yang valid");
+        }
+        return;
+      }
+
+      if (data is! Map) {
+        if (mounted) {
+          setState(() => _loading = false);
+          _showError("Format response tidak sesuai");
+        }
         return;
       }
 
       if (data["success"] == true) {
-        SharedPreferences prefs = await SharedPreferences.getInstance();
-
-        final String correctEmpId = data["data"]["emp"]["id"].toString();
-
-        prefs.setString('empid', correctEmpId);
-        prefs.setString(
-            'userid', data["data"]["user_map"]["userid"].toString());
-        prefs.setString(
-            'username', data["data"]["user_map"]["username"] ?? "-");
-        prefs.setString('empname', data["data"]["emp"]["nama"] ?? "-");
-        prefs.setString('nik', data["data"]["emp"]["nik"] ?? "-");
-        prefs.setString('photo', data["data"]["emp"]["photo"] ?? "");
-        prefs.setString(
-            'locationid', data["data"]["emp"]["locationid"].toString());
-        if (mounted) {
-          Navigator.of(context).pushAndRemoveUntil(
-            PageRouteBuilder(
-              pageBuilder: (_, anim, __) => const HomePage(),
-              transitionsBuilder: (_, anim, __, child) => FadeTransition(
-                opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
-                child: child,
-              ),
-              transitionDuration: const Duration(milliseconds: 500),
-            ),
-            (route) => false, // ← hapus semua route sebelumnya
-          );
+        // ── Ambil data dengan aman ──
+        final dataNode = data["data"];
+        if (dataNode is! Map) {
+          if (mounted) {
+            setState(() => _loading = false);
+            _showError("Data login tidak lengkap");
+          }
+          return;
         }
+
+        final emp = dataNode["emp"];
+        final userMap = dataNode["user_map"];
+
+        if (emp is! Map) {
+          if (mounted) {
+            setState(() => _loading = false);
+            _showError("Data employee tidak ditemukan");
+          }
+          return;
+        }
+
+        final String correctEmpId = emp["id"]?.toString() ?? "";
+        if (correctEmpId.isEmpty) {
+          if (mounted) {
+            setState(() => _loading = false);
+            _showError("Employee ID kosong dari server");
+          }
+          return;
+        }
+
+        // ── Simpan ke SharedPreferences ──
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setString('empid', correctEmpId);
+        await prefs.setString('userid', userMap?["userid"]?.toString() ?? "");
+        await prefs.setString(
+            'username', userMap?["username"]?.toString() ?? "-");
+        await prefs.setString('empname', emp["nama"]?.toString() ?? "-");
+        await prefs.setString('nik', emp["nik"]?.toString() ?? "-");
+        await prefs.setString('photo', emp["photo"]?.toString() ?? "");
+        await prefs.setString(
+            'locationid', emp["locationid"]?.toString() ?? "");
+
+        // ── Navigasi ──
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          PageRouteBuilder(
+            pageBuilder: (_, anim, __) => const HomePage(),
+            transitionsBuilder: (_, anim, __, child) => FadeTransition(
+              opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+              child: child,
+            ),
+            transitionDuration: const Duration(milliseconds: 500),
+          ),
+          (route) => false,
+        );
       } else {
         if (mounted) {
-          _showError(data["message"] ?? "Email atau password salah");
+          setState(() => _loading = false);
+          _showError(
+              data["message"]?.toString() ?? "Email atau password salah");
         }
-        if (mounted) setState(() => _loading = false);
       }
-    } catch (_) {
-      if (mounted) _showError("Tidak dapat terhubung ke server");
-      if (mounted) setState(() => _loading = false);
+    } catch (e, st) {
+      // ── Tampilkan error asli supaya ketahuan ──
+      debugPrint("LOGIN ERROR: $e");
+      debugPrint("$st");
+      if (mounted) {
+        setState(() => _loading = false);
+        _showError("Error: $e");
+      }
     }
   }
 

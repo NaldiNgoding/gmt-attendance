@@ -344,7 +344,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
           "Buka aplikasi saat online minimal sekali.");
       return false;
     }
-  }
+  } 
 
   // ============================================================
   // PERMISSIONS & POSITION

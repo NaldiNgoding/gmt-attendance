@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
+  face_detection_tflite
   file_saver
   file_selector_windows
   geolocator_windows
@@ -12,6 +13,8 @@ list(APPEND FLUTTER_PLUGIN_LIST
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
+  jni
+  tflite_flutter_custom
 )
 
 set(PLUGIN_BUNDLED_LIBRARIES)
