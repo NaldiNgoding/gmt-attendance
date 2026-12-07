@@ -141,6 +141,20 @@ class AttendanceData {
   bool get hasCheckout => checkout != null && checkout!.isNotEmpty;
 }
 
+String _normalizeApprovalStatus(dynamic value) {
+  final status = value?.toString().trim().toLowerCase();
+
+  if (status == '1' || status == 'approved') {
+    return 'Approved';
+  }
+
+  if (status == '2' || status == 'rejected') {
+    return 'Rejected';
+  }
+
+  return 'Pending';
+}
+
 class OvertimeHistory {
   final String id;
   final String status;
@@ -208,10 +222,10 @@ class OvertimeHistory {
       namaApp2: json['nama_app2'],
       namaApp3: json['nama_app3'],
       namaApp4: json['nama_app4'],
-      approve1: json['approve1'],
-      approve2: json['approve2'],
-      approve3: json['approve3'],
-      approve4: json['approve4'],
+      approve1: _normalizeApprovalStatus(json['approve1']),
+      approve2: _normalizeApprovalStatus(json['approve2']),
+      approve3: _normalizeApprovalStatus(json['approve3']),
+      approve4: _normalizeApprovalStatus(json['approve4']),
       approve1time: json['approve1time'],
       approve2time: json['approve2time'],
       approve3time: json['approve3time'],
@@ -221,12 +235,13 @@ class OvertimeHistory {
   }
 
   String get statusDisplay {
-    switch (status) {
-      case 'Pending':
+    switch (status.trim().toLowerCase()) {
+      case 'pending':
+      case 'waiting approval':
         return 'Menunggu Approval';
-      case 'Approved':
+      case 'approved':
         return 'Disetujui';
-      case 'Rejected':
+      case 'rejected':
         return 'Ditolak';
       default:
         return status;
@@ -234,12 +249,13 @@ class OvertimeHistory {
   }
 
   Color get statusColor {
-    switch (status) {
-      case 'Pending':
-        return _AppColors.goldDark;
-      case 'Approved':
+    switch (status.trim().toLowerCase()) {
+      case 'pending':
+      case 'waiting approval':
+        return Colors.orange;
+      case 'approved':
         return Colors.green;
-      case 'Rejected':
+      case 'rejected':
         return Colors.red;
       default:
         return Colors.grey;
@@ -247,17 +263,19 @@ class OvertimeHistory {
   }
 
   IconData get statusIcon {
-    switch (status) {
-      case 'Pending':
+    switch (status.trim().toLowerCase()) {
+      case 'pending':
+      case 'waiting approval':
         return Icons.hourglass_empty_rounded;
-      case 'Approved':
+      case 'approved':
         return Icons.check_circle_rounded;
-      case 'Rejected':
+      case 'rejected':
         return Icons.cancel_rounded;
       default:
         return Icons.help_outline_rounded;
     }
   }
+
 }
 
 class OvertimeRequest {
@@ -496,13 +514,13 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
   bool _isLoadingHistory = true;
   int _selectedMonth = DateTime.now().month;
   int _selectedYear = DateTime.now().year;
+  final Set<String> _expandedOvertimeIds = {};
 
   // Form state
   final _formKey = GlobalKey<FormState>();
   DateTime _selectedDate = DateTime.now();
   String _reason = '';
   AttendanceData? _selectedAttendance;
-  List<AttendanceData> _attendanceList = [];
   bool _isLoadingAttendance = false;
   bool _isSubmitting = false;
   bool _isLocaleInitialized = false;
@@ -615,147 +633,164 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
         border: Border(top: BorderSide(color: _AppColors.gold, width: 2)),
       ),
       child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.88,
-        minChildSize: 0.55,
-        maxChildSize: 0.95,
-        builder: (context, scrollController) {
-          return Column(
-            children: [
-              // ==========================================================
-              // DRAG HANDLE
-              // ==========================================================
-              Padding(
-                padding: const EdgeInsets.only(
-                  top: 10,
-                  bottom: 4,
-                ),
-                child: Container(
-                  width: 42,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    gradient: _AppColors.goldGradient,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-
-              // ==========================================================
-              // HEADER
-              // ==========================================================
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  20,
-                  8,
-                  12,
-                  12,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 46,
-                      height: 46,
+          expand: false,
+          initialChildSize: 0.88,
+          minChildSize: 0.55,
+          maxChildSize: 0.95,
+          builder: (context, scrollController) {
+            return StatefulBuilder(builder: (context, setModalState) {
+              return Column(
+                children: [
+                  // ==========================================================
+                  // DRAG HANDLE
+                  // ==========================================================
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: 10,
+                      bottom: 4,
+                    ),
+                    child: Container(
+                      width: 42,
+                      height: 5,
                       decoration: BoxDecoration(
-                        gradient: _AppColors.navyGradient,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: _AppColors.gold, width: 1.2),
-                      ),
-                      child: const Icon(
-                        Icons.more_time_rounded,
-                        color: _AppColors.goldLight,
-                        size: 22,
+                        color: _AppColors.textMuted.withOpacity(0.30),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text(
-                        'Ajukan Lembur',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: _AppColors.royalNavyDark,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () {
-                        _resetFormState();
-                        Navigator.pop(context);
-                      },
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: _AppColors.goldDark,
-                      ),
-                      tooltip: 'Tutup',
-                    ),
-                  ],
-                ),
-              ),
-
-              _goldDivider(),
-
-              // ==========================================================
-              // FORM CONTENT
-              // ==========================================================
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: scrollController,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    16,
-                    16,
-                    MediaQuery.of(context).viewInsets.bottom + 24,
                   ),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+
+                  // ==========================================================
+                  // HEADER
+                  // ==========================================================
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      20,
+                      8,
+                      12,
+                      12,
+                    ),
+                    child: Row(
                       children: [
-                        _buildDateSelector(),
-                        const SizedBox(height: 16),
-                        _buildAttendanceStatus(),
-                        const SizedBox(height: 16),
-                        _buildOvertimeTypeSelector(),
-                        const SizedBox(height: 16),
-                        if (_selectedOvertimeType == OvertimeType.beforeWork)
-                          _buildOvertimeDurationCard(
-                            type: OvertimeType.beforeWork,
-                            durationHourController: _ovtBeforeHourController,
-                            durationMinuteController:
-                                _ovtBeforeMinuteController,
-                            breakHourController: _brkBeforeHourController,
-                            breakMinuteController: _brkBeforeMinuteController,
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                _AppColors.royalNavy,
+                                _AppColors.royalNavyDark,
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(13),
                           ),
-                        if (_selectedOvertimeType == OvertimeType.afterWork)
-                          _buildOvertimeDurationCard(
-                            type: OvertimeType.afterWork,
-                            durationHourController: _ovtAfterHourController,
-                            durationMinuteController: _ovtAfterMinuteController,
-                            breakHourController: _brkAfterHourController,
-                            breakMinuteController: _brkAfterMinuteController,
+                          child: const Icon(
+                            Icons.more_time_rounded,
+                            color: Colors.white,
+                            size: 22,
                           ),
-                        if (_selectedOvertimeType != null) ...[
-                          const SizedBox(height: 16),
-                          _buildReasonField(),
-                          const SizedBox(height: 16),
-                          _buildFileUploadSection(),
-                          const SizedBox(height: 16),
-                          _buildNoteField(),
-                        ],
-                        const SizedBox(height: 28),
-                        _buildSubmitButton(),
-                        const SizedBox(height: 8),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Ajukan Lembur',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: _AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            _resetFormState();
+                            Navigator.pop(context);
+                          },
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: _AppColors.textSecondary,
+                          ),
+                          tooltip: 'Tutup',
+                        ),
                       ],
                     ),
                   ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+
+                  const Divider(
+                    height: 1,
+                    color: _AppColors.divider,
+                  ),
+
+                  // ==========================================================
+                  // FORM CONTENT
+                  // ==========================================================
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: scrollController,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        16,
+                        16,
+                        MediaQuery.of(context).viewInsets.bottom + 24,
+                      ),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildDateSelector(
+                              setModalState: setModalState,
+                            ),
+                            const SizedBox(height: 16),
+                            _buildAttendanceStatus(),
+                            const SizedBox(height: 16),
+                            _buildOvertimeTypeSelector(),
+                            const SizedBox(height: 16),
+                            if (_selectedOvertimeType ==
+                                OvertimeType.beforeWork)
+                              _buildOvertimeDurationCard(
+                                type: OvertimeType.beforeWork,
+                                durationHourController:
+                                    _ovtBeforeHourController,
+                                durationMinuteController:
+                                    _ovtBeforeMinuteController,
+                                breakHourController: _brkBeforeHourController,
+                                breakMinuteController:
+                                    _brkBeforeMinuteController,
+                              ),
+                            if (_selectedOvertimeType == OvertimeType.afterWork)
+                              _buildOvertimeDurationCard(
+                                type: OvertimeType.afterWork,
+                                durationHourController: _ovtAfterHourController,
+                                durationMinuteController:
+                                    _ovtAfterMinuteController,
+                                breakHourController: _brkAfterHourController,
+                                breakMinuteController:
+                                    _brkAfterMinuteController,
+                              ),
+                            if (_selectedOvertimeType != null) ...[
+                              const SizedBox(height: 16),
+                              _buildReasonField(),
+                              const SizedBox(height: 16),
+                              _buildFileUploadSection(),
+                              const SizedBox(height: 16),
+                              _buildNoteField(),
+                            ],
+                            const SizedBox(height: 28),
+                            _buildSubmitButton(),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            });
+          }),
     );
   }
 
@@ -808,14 +843,12 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       if (!mounted) return;
 
       setState(() {
-        _attendanceList = attendanceList;
         _selectedAttendance = selectedAttendance;
       });
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        _attendanceList = [];
         _selectedAttendance = null;
         _selectedOvertimeType = null;
       });
@@ -1200,31 +1233,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     );
   }
 
-  String _getStatusText(String status) {
-    switch (status) {
-      case 'Pending':
-        return 'Menunggu Approval';
-      case 'Approved':
-        return 'Disetujui';
-      case 'Rejected':
-        return 'Ditolak';
-      default:
-        return status;
-    }
-  }
 
-  Color _getStatusColor(String status) {
-    switch (status) {
-      case 'Pending':
-        return _AppColors.goldDark;
-      case 'Approved':
-        return Colors.green;
-      case 'Rejected':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
 
   // ============ BUILD ============
   @override
@@ -1397,12 +1406,44 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                   ? const Center(
                       child: CircularProgressIndicator(color: _AppColors.gold))
                   : _historyList.isEmpty
-                      ? _buildEmptyHistory()
-                      : ListView.builder(
+                      ? Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(CupertinoIcons.clock,
+                                  size: 64, color: _AppColors.textPrimary),
+                              const SizedBox(height: 16),
+                              Text('Belum ada riwayat lembur',
+                                  style: TextStyle(
+                                      color: _AppColors.textPrimary,
+                                      fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 8),
+                              ElevatedButton.icon(
+                                onPressed: _openOvertimeForm,
+                                icon: const Icon(
+                                  Icons.add_rounded,
+                                ),
+                                label: const Text(
+                                  'Ajukan Lembur',
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _AppColors.royalNavyDark,
+                                  foregroundColor: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                           itemCount: _historyList.length,
-                          itemBuilder: (context, index) =>
-                              _buildHistoryCard(_historyList[index]),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            return _buildOvertimeHistoryItem(
+                              _historyList[index],
+                            );
+                          },
                         ),
             ),
           ],
@@ -1411,227 +1452,239 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     );
   }
 
-  Widget _buildEmptyHistory() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 84,
-            height: 84,
-            decoration: BoxDecoration(
-              color: _AppColors.goldSoft,
-              shape: BoxShape.circle,
-              border: Border.all(color: _AppColors.gold, width: 1.2),
-            ),
-            child: const Icon(CupertinoIcons.clock,
-                size: 38, color: _AppColors.goldDark),
+  Widget _buildOvertimeHistoryItem(OvertimeHistory item) {
+    final isExpanded = _expandedOvertimeIds.contains(item.id);
+    final statusColor = item.statusColor;
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
-          const SizedBox(height: 16),
-          const Text('Belum ada riwayat lembur',
-              style: TextStyle(
-                  color: _AppColors.royalNavyDark,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800)),
-          const SizedBox(height: 14),
-          ElevatedButton.icon(
-            onPressed: _openOvertimeForm,
-            icon: const Icon(
-              Icons.add_rounded,
-              color: _AppColors.goldLight,
-            ),
-            label: const Text(
-              'Ajukan Lembur',
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _AppColors.royalNavyDark,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: _AppColors.gold),
+        ],
+      ),
+      child: Column(
+        children: [
+          // HEADER CARD
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              setState(() {
+                if (isExpanded) {
+                  _expandedOvertimeIds.remove(item.id);
+                } else {
+                  _expandedOvertimeIds.add(item.id);
+                }
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: statusColor.withOpacity(0.10),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      item.statusIcon,
+                      color: statusColor,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // DATE + STATUS
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                DateFormat(
+                                  'dd MMMM yyyy',
+                                  'id_ID',
+                                ).format(item.date),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: _AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withOpacity(0.10),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                item.statusDisplay,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 7),
+
+                        Text(
+                          item.reason.isEmpty ? '-' : item.reason,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: _AppColors.textPrimary,
+                            height: 1.4,
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        // QUICK INFORMATION
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            _buildOvertimeMetaChip(
+                              Icons.work_outline_rounded,
+                              'Shift ${item.shift.isEmpty ? '-' : item.shift}',
+                            ),
+                            _buildOvertimeMetaChip(
+                              Icons.login_rounded,
+                              'In ${_formatTime(item.checkin)}',
+                            ),
+                            _buildOvertimeMetaChip(
+                              Icons.logout_rounded,
+                              'Out ${_formatTime(item.checkout)}',
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 9),
+
+                        Text(
+                          isExpanded
+                              ? 'Sembunyikan detail'
+                              : 'Tekan untuk melihat detail',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: _AppColors.textSecondary.withOpacity(0.8),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  AnimatedRotation(
+                    turns: isExpanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 250),
+                    child: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: _AppColors.royalNavyDark,
+                      size: 25,
+                    ),
+                  ),
+                ],
               ),
             ),
+          ),
+
+          // EXPANDED DETAIL
+          AnimatedSize(
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeInOutCubic,
+            alignment: Alignment.topCenter,
+            child: isExpanded
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Divider(height: 20),
+                        _buildInfoRow(
+                          'Tanggal',
+                          DateFormat(
+                            'EEEE, d MMMM yyyy',
+                            'id_ID',
+                          ).format(item.date),
+                        ),
+                        const SizedBox(height: 9),
+                        _buildInfoRow('Shift', item.shift),
+                        const SizedBox(height: 9),
+                        _buildInfoRow(
+                          'Jam Kerja',
+                          '${_formatTime(item.schedulein)} - '
+                              '${_formatTime(item.scheduleout)}',
+                        ),
+                        const SizedBox(height: 9),
+                        _buildInfoRow(
+                          'Check In/Out',
+                          '${_formatTime(item.checkin)} / '
+                              '${_formatTime(item.checkout)}',
+                        ),
+                        const SizedBox(height: 9),
+                        _buildInfoRow('Alasan', item.reason),
+                        const Divider(height: 28),
+                        _buildApprovalStatus(item),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),
     );
   }
 
-  // ------------------------------------------------------------
-  // KARTU RIWAYAT LEMBUR
-  // ------------------------------------------------------------
-  Widget _buildHistoryCard(OvertimeHistory item) {
-    final statusColor = _getStatusColor(item.status);
-
+  Widget _buildOvertimeMetaChip(IconData icon, String label) {
     return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: _luxDecoration(radius: 20),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(19),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Aksen gold di bagian atas kartu
-            Container(
-              height: 3,
-              decoration:
-                  const BoxDecoration(gradient: _AppColors.goldGradient),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: _AppColors.surface,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 13,
+            color: _AppColors.royalNavyDark,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: _AppColors.textSecondary,
             ),
-            Theme(
-              data: Theme.of(context).copyWith(
-                dividerColor: Colors.transparent,
-                splashColor: _AppColors.gold.withOpacity(0.08),
-              ),
-              child: ExpansionTile(
-                tilePadding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-                childrenPadding: EdgeInsets.zero,
-                iconColor: _AppColors.goldDark,
-                collapsedIconColor: _AppColors.goldDark,
-                leading: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    gradient: _AppColors.navyGradient,
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: _AppColors.gold, width: 1.2),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        DateFormat('d').format(item.date),
-                        style: const TextStyle(
-                          fontSize: 19,
-                          height: 1.1,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        DateFormat('MMM', 'id_ID')
-                            .format(item.date)
-                            .toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          height: 1.1,
-                          fontWeight: FontWeight.w700,
-                          color: _AppColors.goldLight,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                title: Text(
-                  DateFormat('EEEE, dd MMMM yyyy', 'id_ID').format(item.date),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _AppColors.royalNavyDark,
-                  ),
-                ),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: statusColor.withOpacity(0.10),
-                          borderRadius: BorderRadius.circular(20),
-                          border:
-                              Border.all(color: statusColor.withOpacity(0.35)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: statusColor,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              _getStatusText(item.status),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: statusColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        item.reason,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: _AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                children: [
-                  _goldDivider(
-                      margin: const EdgeInsets.symmetric(horizontal: 16)),
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.all(14),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: _AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border:
-                          Border.all(color: _AppColors.gold.withOpacity(0.35)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildInfoRow(
-                            Icons.calendar_today_rounded,
-                            'Tanggal',
-                            DateFormat('EEEE, d MMMM yyyy', 'id_ID')
-                                .format(item.date)),
-                        const SizedBox(height: 10),
-                        _buildInfoRow(
-                            Icons.swap_calls_rounded, 'Shift', item.shift),
-                        const SizedBox(height: 10),
-                        _buildInfoRow(Icons.schedule_rounded, 'Jam Kerja',
-                            '${_formatTime(item.schedulein)} - ${_formatTime(item.scheduleout)}'),
-                        const SizedBox(height: 10),
-                        _buildInfoRow(Icons.fingerprint_rounded, 'Check In/Out',
-                            '${_formatTime(item.checkin)} / ${_formatTime(item.checkout)}'),
-                        const SizedBox(height: 10),
-                        _buildInfoRow(
-                            Icons.edit_note_rounded, 'Alasan', item.reason),
-                        if (item.status == 'Approved') ...[
-                          const SizedBox(height: 12),
-                          _goldDivider(),
-                          const SizedBox(height: 12),
-                          _buildApprovalStatus(item),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1700,10 +1753,20 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
 
   Widget _buildApprovalRow(
       String level, String nama, String? status, String? time) {
-    final bool approved = status == 'Approved';
-    Color statusColor = approved ? _AppColors.success : _AppColors.warning;
-    String statusText = approved ? '✓ Disetujui' : '⏳ Menunggu';
-    if (approved && time != null) {
+    final normalizedStatus = (status ?? 'Pending').toLowerCase();
+    final isApproved = normalizedStatus == 'approved';
+    final isRejected = normalizedStatus == 'rejected';
+    Color statusColor = isApproved
+        ? _AppColors.success
+        : isRejected
+            ? _AppColors.error
+            : _AppColors.warning;
+    String statusText = isApproved
+        ? '✓ Disetujui'
+        : isRejected
+            ? '✕ Ditolak'
+            : '⏳ Menunggu';
+    if (isApproved && time != null && time.isNotEmpty) {
       statusText = '✓ Disetujui ${_formatDateTime(time)}';
     }
     return Padding(
@@ -1926,13 +1989,17 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     );
   }
 
-  Widget _buildDateSelector() {
+  Widget _buildDateSelector({
+    required StateSetter setModalState,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionLabel('TANGGAL LEMBUR'),
         GestureDetector(
-          onTap: _selectDate,
+          onTap: () => _selectDate(
+            setModalState: setModalState,
+          ),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: _luxDecoration(radius: 18),
