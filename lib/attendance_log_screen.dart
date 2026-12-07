@@ -35,15 +35,26 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
   DateTime? startDate;
   DateTime? endDate;
 
-  // Theme colors (putih & biru)
-  static const primaryColor = Color(0xFF1D4ED8);
-  static const secondaryColor = Color(0xFF0B2A6F);
-  static const accentColor = Color(0xFF3B82F6);
-  static const softBlue = Color(0xFFEAF1FF);
-  static const backgroundColor = Color(0xFFF5F8FF);
-  static const textDark = Color(0xFF0F1B3D);
-  static const textMuted = Color(0xFF6B7A99);
-  static const outColor = Color(0xFF3949AB);
+  // Theme colors (LUXURY: putih • biru • gold)
+  static const primaryColor = Color(0xFF1F5FBF);
+  static const secondaryColor = Color(0xFF0A2351);
+  static const softBlue = Color(0xFFEEF3FC);
+  static const backgroundColor = Color(0xFFF7F9FD);
+  static const textDark = Color(0xFF0F1D3A);
+  static const textMuted = Color(0xFF7683A0);
+  static const outColor = Color(0xFF123A82);
+
+  // Gold palette
+  static const goldColor = Color(0xFFC9A24B);
+  static const goldLight = Color(0xFFF1DDA3);
+  static const goldDark = Color(0xFF9B7A2A);
+  static const goldSoft = Color(0xFFFBF5E4);
+
+  static const goldGradient = LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: [goldDark, goldColor, goldLight, goldColor],
+  );
 
   @override
   void initState() {
@@ -135,18 +146,34 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
       '${DateFormat('dd MMM').format(startDate!)} - ${DateFormat('dd MMM yyyy').format(endDate!)}';
 
   // ====== HELPER DEKORASI ======
-  BoxDecoration _cardDecoration({double radius = 14}) {
+  BoxDecoration _cardDecoration({double radius = 20}) {
     return BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: primaryColor.withOpacity(0.07)),
+      border: Border.all(color: goldColor.withOpacity(0.45), width: 1),
       boxShadow: [
         BoxShadow(
-          color: primaryColor.withOpacity(0.08),
-          blurRadius: 10,
-          offset: const Offset(0, 3),
+          color: secondaryColor.withOpacity(0.08),
+          blurRadius: 16,
+          offset: const Offset(0, 6),
         ),
       ],
+    );
+  }
+
+  Widget _goldDivider({EdgeInsets? margin}) {
+    return Container(
+      height: 1,
+      margin: margin,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            goldColor.withOpacity(0.0),
+            goldColor.withOpacity(0.75),
+            goldColor.withOpacity(0.0),
+          ],
+        ),
+      ),
     );
   }
 
@@ -170,24 +197,28 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [secondaryColor, primaryColor, accentColor],
+          colors: [secondaryColor, Color(0xFF123A82), primaryColor],
+          stops: [0.0, 0.55, 1.0],
         ),
         borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(22),
-          bottomRight: Radius.circular(22),
+          bottomLeft: Radius.circular(28),
+          bottomRight: Radius.circular(28),
+        ),
+        border: Border(
+          bottom: BorderSide(color: goldColor.withOpacity(0.9), width: 2),
         ),
         boxShadow: [
           BoxShadow(
-            color: primaryColor.withOpacity(0.3),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            color: secondaryColor.withOpacity(0.25),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
           child: Column(
             children: [
               Row(
@@ -203,32 +234,33 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                   const Text(
                     'Riwayat Absensi',
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 17,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
-                      letterSpacing: 0.3,
+                      letterSpacing: 0.4,
                     ),
                   ),
                   _buildIconButton(Icons.refresh_rounded, fetchAttendanceLogs),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               _buildNavigationRow(),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.18),
-                      borderRadius: BorderRadius.circular(12),
+                      color: Colors.white.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: goldColor.withOpacity(0.5)),
                     ),
                     child: Text(
                       _getPeriodRange(),
                       style: const TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         color: Colors.white,
                         fontWeight: FontWeight.w500,
                       ),
@@ -249,27 +281,27 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
     return GestureDetector(
       onTap: () => _showMonthYearPicker(),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.18),
+          color: Colors.white.withOpacity(0.12),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withOpacity(0.35)),
+          border: Border.all(color: goldColor.withOpacity(0.7)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.calendar_month_rounded,
-                color: Colors.white, size: 15),
+                color: goldLight, size: 16),
             const SizedBox(width: 6),
             Text(
               _getPeriodName(),
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
                 color: Colors.white,
               ),
             ),
-            const Icon(Icons.arrow_drop_down, color: Colors.white, size: 20),
+            const Icon(Icons.arrow_drop_down, color: goldLight, size: 20),
           ],
         ),
       ),
@@ -291,18 +323,18 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
 
   Widget _buildNavButton(IconData icon, VoidCallback onTap) {
     return Material(
-      color: Colors.white.withOpacity(0.22),
-      shape: const CircleBorder(),
+      color: Colors.white.withOpacity(0.14),
+      shape: CircleBorder(side: BorderSide(color: goldColor.withOpacity(0.7))),
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: SizedBox(
-          width: 28,
-          height: 28,
+          width: 30,
+          height: 30,
           child: Center(
             child: Icon(
               icon,
-              color: Colors.white,
+              color: goldLight,
               size: 20,
             ),
           ),
@@ -313,22 +345,23 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
 
   Widget _buildStatsBadge() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: goldColor, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.calendar_view_day, size: 12, color: primaryColor),
+          const Icon(Icons.calendar_view_day, size: 12, color: goldDark),
           const SizedBox(width: 4),
           Text(
             '${attendanceLogs.length} Hari',
             style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: primaryColor,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: secondaryColor,
             ),
           ),
         ],
@@ -338,20 +371,19 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
 
   Widget _buildIconButton(IconData icon, VoidCallback onTap) {
     return Material(
-      color: Colors.white.withOpacity(0.22),
+      color: Colors.white.withOpacity(0.14),
       shape: const CircleBorder(),
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: Container(
-          width: 34,
-          height: 34,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border:
-                Border.all(color: Colors.white.withOpacity(0.45), width: 1.2),
+            border: Border.all(color: goldColor.withOpacity(0.8), width: 1.2),
           ),
-          child: Icon(icon, color: Colors.white, size: 15),
+          child: Icon(icon, color: goldLight, size: 16),
         ),
       ),
     );
@@ -359,33 +391,34 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
 
   Widget _buildFilterBar() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           Expanded(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: _cardDecoration(radius: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: _cardDecoration(radius: 16),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: filterStatus,
                   isExpanded: true,
                   isDense: true,
                   dropdownColor: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: textDark,
                   ),
                   icon: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: softBlue,
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: goldSoft,
                       shape: BoxShape.circle,
+                      border: Border.all(color: goldColor.withOpacity(0.6)),
                     ),
                     child: const Icon(Icons.filter_list_rounded,
-                        color: primaryColor, size: 15),
+                        color: goldDark, size: 15),
                   ),
                   items: [
                     'Semua',
@@ -415,7 +448,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const CircularProgressIndicator(color: primaryColor),
+            const CircularProgressIndicator(color: goldColor),
             const SizedBox(height: 10),
             Text('Memuat data...',
                 style: TextStyle(color: textMuted, fontSize: 12)),
@@ -431,10 +464,10 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
     return ListView.builder(
       // Bottom padding cukup untuk safe area saja
       padding: EdgeInsets.fromLTRB(
-        12,
+        16,
         4,
-        12,
-        16 + MediaQuery.of(context).padding.bottom,
+        16,
+        20 + MediaQuery.of(context).padding.bottom,
       ),
       itemCount: attendanceLogs.length,
       itemBuilder: (context, index) =>
@@ -442,6 +475,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
     );
   }
 
+  // ====== KARTU LEBAR: header (tanggal + hari + badge) lalu waktu selebar kartu ======
   Widget _buildAttendanceCard(AttendanceData data) {
     bool isHoliday = data.dayType == DayType.holiday;
     bool isDayOff = data.dayType == DayType.dayOff;
@@ -451,23 +485,51 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
         isHoliday ? Colors.red : (isDayOff ? Colors.orange : primaryColor);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(20),
           onTap: () => _showDetailDialog(data),
           child: Container(
             decoration: _cardDecoration(),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(19),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildDateWidget(data, isSpecial, cardAccent),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildCardContent(data, isSpecial, cardAccent),
+                  Container(
+                    height: 3,
+                    decoration: const BoxDecoration(gradient: goldGradient),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            _buildDateWidget(data, isSpecial, cardAccent),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: _buildCardContent(
+                                  data, isSpecial, cardAccent),
+                            ),
+                            const SizedBox(width: 8),
+                            _buildBadge(data.dayTypeText, cardAccent),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        _goldDivider(),
+                        const SizedBox(height: 14),
+                        if (isSpecial)
+                          _buildSpecialDayWidget(data, cardAccent)
+                        else
+                          _buildTimeWidgets(data),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -490,7 +552,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
         context: context,
         barrierDismissible: false,
         builder: (context) => const Center(
-          child: CircularProgressIndicator(color: primaryColor),
+          child: CircularProgressIndicator(color: goldColor),
         ),
       );
 
@@ -524,12 +586,15 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
       builder: (context) => Dialog(
         backgroundColor: Colors.white,
         elevation: 0,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: goldColor.withOpacity(0.6), width: 1),
+        ),
         child: Container(
-          width: MediaQuery.of(context).size.width * 0.9,
+          width: MediaQuery.of(context).size.width * 0.94,
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.8,
+            maxHeight: MediaQuery.of(context).size.height * 0.82,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -537,16 +602,19 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
               // ===== HEADER =====
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [secondaryColor, primaryColor, accentColor],
+                    colors: [secondaryColor, Color(0xFF123A82), primaryColor],
                   ),
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(20),
-                    topRight: Radius.circular(20),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(23),
+                    topRight: Radius.circular(23),
+                  ),
+                  border: Border(
+                    bottom: BorderSide(color: goldColor, width: 2),
                   ),
                 ),
                 child: Column(
@@ -557,26 +625,26 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                         Text(
                           data.dayName,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
                           ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 3),
+                              horizontal: 12, vertical: 4),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
+                            color: Colors.white.withOpacity(0.12),
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: Colors.white.withOpacity(0.35)),
+                            border:
+                                Border.all(color: goldColor.withOpacity(0.8)),
                           ),
                           child: Text(
                             data.dayTypeText,
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: goldLight,
                             ),
                           ),
                         ),
@@ -590,7 +658,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                             ? '${DateFormat('dd MMMM yyyy').format(data.date)}  •  Shift: ${data.shift}'
                             : DateFormat('dd MMMM yyyy').format(data.date),
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           color: Colors.white70,
                         ),
                       ),
@@ -602,7 +670,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
               // ===== BODY =====
               Flexible(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
                       _buildDetailSection(
@@ -613,7 +681,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                         icon: Icons.login_rounded,
                         color: primaryColor,
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       _buildDetailSection(
                         title: 'CHECK OUT',
                         time: data.checkoutTime,
@@ -625,19 +693,19 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                       if (data.timeoffName != null &&
                           data.timeoffName!.isNotEmpty)
                         Container(
-                          margin: const EdgeInsets.only(top: 10),
+                          margin: const EdgeInsets.only(top: 12),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
+                              horizontal: 14, vertical: 10),
                           decoration: BoxDecoration(
-                            color: softBlue,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                                color: primaryColor.withOpacity(0.2)),
+                            color: goldSoft,
+                            borderRadius: BorderRadius.circular(14),
+                            border:
+                                Border.all(color: goldColor.withOpacity(0.5)),
                           ),
                           child: Row(
                             children: [
                               const Icon(Icons.event_note,
-                                  color: primaryColor, size: 18),
+                                  color: goldDark, size: 20),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
@@ -646,14 +714,14 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                                     const Text(
                                       'Keterangan',
                                       style: TextStyle(
-                                          fontSize: 10, color: textMuted),
+                                          fontSize: 10.5, color: textMuted),
                                     ),
                                     Text(
                                       data.timeoffName!,
                                       style: const TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 13,
                                         fontWeight: FontWeight.w700,
-                                        color: primaryColor,
+                                        color: secondaryColor,
                                       ),
                                     ),
                                   ],
@@ -662,13 +730,13 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                             ],
                           ),
                         ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
+                            horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
                           color: _getStatusColor(data.status).withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color:
                                 _getStatusColor(data.status).withOpacity(0.3),
@@ -679,7 +747,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                             Icon(
                               _getStatusIcon(data.status),
                               color: _getStatusColor(data.status),
-                              size: 22,
+                              size: 24,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -689,12 +757,12 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                                   const Text(
                                     'Status',
                                     style: TextStyle(
-                                        fontSize: 10, color: textMuted),
+                                        fontSize: 10.5, color: textMuted),
                                   ),
                                   Text(
                                     data.status.toUpperCase(),
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 14,
                                       fontWeight: FontWeight.w800,
                                       color: _getStatusColor(data.status),
                                     ),
@@ -712,22 +780,24 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
 
               // ===== CLOSE BUTTON =====
               Container(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: softBlue, width: 1.5)),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top:
+                        BorderSide(color: goldColor.withOpacity(0.4), width: 1),
+                  ),
                 ),
                 child: SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: () => Navigator.pop(context),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      elevation: 2,
-                      shadowColor: primaryColor.withOpacity(0.4),
+                      backgroundColor: secondaryColor,
+                      elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
                     ),
                     child: const Text(
                       'Tutup',
@@ -843,38 +913,39 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.2)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: goldColor.withOpacity(0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               color: color.withOpacity(0.07),
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(14),
-                topRight: Radius.circular(14),
+                topLeft: Radius.circular(15),
+                topRight: Radius.circular(15),
               ),
             ),
             child: Row(
               children: [
-                Icon(icon, color: color, size: 16),
+                Icon(icon, color: color, size: 17),
                 const SizedBox(width: 6),
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     color: color,
+                    letterSpacing: 0.3,
                   ),
                 ),
                 const Spacer(),
                 if (isLate && time != 'no record')
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
                       color: Colors.red.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(8),
@@ -888,7 +959,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                         Text(
                           title == 'CHECK IN' ? 'Terlambat' : 'Pulang Cepat',
                           style: const TextStyle(
-                            fontSize: 9.5,
+                            fontSize: 10,
                             color: Colors.red,
                             fontWeight: FontWeight.w600,
                           ),
@@ -900,7 +971,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(14),
             child: Row(
               children: [
                 Expanded(
@@ -908,7 +979,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                     children: [
                       const Text(
                         'Waktu',
-                        style: TextStyle(fontSize: 10, color: textMuted),
+                        style: TextStyle(fontSize: 10.5, color: textMuted),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -917,7 +988,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                             : _formatHHmm(time),
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: time == 'no record' ? 13 : 22,
+                          fontSize: time == 'no record' ? 14 : 26,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1,
                           color: time == 'no record' ? Colors.grey : color,
@@ -935,7 +1006,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                               Text(
                                 'Tidak ada foto',
                                 style:
-                                    TextStyle(fontSize: 10, color: textMuted),
+                                    TextStyle(fontSize: 10.5, color: textMuted),
                               ),
                             ],
                           ),
@@ -946,15 +1017,14 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                 if (hasPhoto) ...[
                   const SizedBox(width: 10),
                   Container(
-                    width: 84,
-                    height: 84,
+                    width: 96,
+                    height: 96,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: color.withOpacity(0.4), width: 1.5),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: goldColor, width: 1.5),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       child: Stack(
                         children: [
                           Positioned.fill(
@@ -983,12 +1053,12 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(3),
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.55),
+                                color: secondaryColor.withOpacity(0.7),
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
                                 Icons.zoom_out_map_rounded,
-                                color: Colors.white,
+                                color: goldLight,
                                 size: 11,
                               ),
                             ),
@@ -1042,8 +1112,8 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
 
   Widget _buildDateWidget(AttendanceData data, bool isSpecial, Color accent) {
     return Container(
-      width: 48,
-      height: 48,
+      width: 60,
+      height: 60,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -1052,7 +1122,15 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
               ? [accent, accent.withOpacity(0.7)]
               : [secondaryColor, primaryColor],
         ),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: goldColor, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: secondaryColor.withOpacity(0.18),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1060,7 +1138,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
           Text(
             data.dayNumber,
             style: const TextStyle(
-                fontSize: 17,
+                fontSize: 22,
                 height: 1.1,
                 fontWeight: FontWeight.bold,
                 color: Colors.white),
@@ -1068,78 +1146,78 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
           Text(
             data.shortMonth.toUpperCase(),
             style: const TextStyle(
-                fontSize: 9,
+                fontSize: 10,
                 height: 1.1,
-                color: Colors.white70,
-                fontWeight: FontWeight.w600),
+                color: goldLight,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6),
           ),
         ],
       ),
     );
   }
 
+  // Bagian nama hari + tanggal (badge ditempatkan di _buildAttendanceCard)
   Widget _buildCardContent(AttendanceData data, bool isSpecial, Color accent) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          data.dayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+              fontSize: 17, fontWeight: FontWeight.w800, color: secondaryColor),
+        ),
+        const SizedBox(height: 3),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Text(
-                    data.dayName,
-                    style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: textDark),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      data.formattedDate,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 10, color: textMuted),
-                    ),
-                  ),
-                ],
+            Container(
+              width: 12,
+              height: 2,
+              decoration: BoxDecoration(
+                gradient: goldGradient,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            _buildBadge(data.dayTypeText, accent),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                data.formattedDate,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, color: textMuted),
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 6),
-        if (isSpecial)
-          _buildSpecialDayWidget(data, accent)
-        else
-          _buildTimeWidgets(data),
       ],
     );
   }
 
   Widget _buildBadge(String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withOpacity(0.25)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.3)),
       ),
       child: Text(
         text,
         style:
-            TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color),
+            TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
       ),
     );
   }
 
   Widget _buildSpecialDayWidget(AttendanceData data, Color accent) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
         color: accent.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withOpacity(0.2)),
       ),
       child: Row(
         children: [
@@ -1147,22 +1225,26 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
               data.dayType == DayType.holiday
                   ? Icons.celebration
                   : Icons.beach_access,
-              size: 16,
+              size: 22,
               color: accent),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               data.dayType == DayType.holiday
                   ? 'HARI LIBUR NASIONAL'
                   : 'HARI OFF',
               style: TextStyle(
-                  fontSize: 11.5, fontWeight: FontWeight.bold, color: accent),
+                  fontSize: 14, fontWeight: FontWeight.bold, color: accent),
             ),
           ),
           if (data.timeoffName != null)
-            Text(
-              data.timeoffName!,
-              style: TextStyle(fontSize: 10, color: accent),
+            Flexible(
+              child: Text(
+                data.timeoffName!,
+                textAlign: TextAlign.right,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: accent),
+              ),
             ),
         ],
       ),
@@ -1175,7 +1257,7 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
         Expanded(
             child: _buildTimeCard(
                 Icons.login, 'Masuk', data.checkinTime, primaryColor)),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
         Expanded(
             child: _buildTimeCard(
                 Icons.logout, 'Keluar', data.checkoutTime, outColor)),
@@ -1187,29 +1269,39 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
     bool hasNoRecord = time == 'no record';
 
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withOpacity(0.12)),
+        color: color.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: goldColor.withOpacity(0.45)),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: goldColor.withOpacity(0.6)),
+            ),
+            child: Icon(icon, size: 16, color: color),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label,
                     style: const TextStyle(
-                        fontSize: 9, height: 1.1, color: textMuted)),
+                        fontSize: 11, height: 1.1, color: textMuted)),
+                const SizedBox(height: 3),
                 Text(
                   hasNoRecord ? 'Belum absen' : _formatHHmm(time),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: hasNoRecord ? 13 : 20,
                     height: 1.2,
                     fontWeight: FontWeight.w800,
+                    letterSpacing: hasNoRecord ? 0 : 0.5,
                     color: hasNoRecord ? Colors.grey : color,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -1228,25 +1320,28 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
-            decoration: const BoxDecoration(
-              color: softBlue,
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: goldSoft,
               shape: BoxShape.circle,
+              border: Border.all(color: goldColor, width: 1.2),
             ),
-            child: const Icon(Icons.history_edu, size: 44, color: accentColor),
+            child: const Icon(Icons.history_edu, size: 44, color: goldDark),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           const Text(
             'Belum Ada Data Absensi',
             style: TextStyle(
-                fontSize: 15, fontWeight: FontWeight.w700, color: textDark),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: secondaryColor),
           ),
           const SizedBox(height: 4),
           Text(
             'Periode ${_getPeriodName()}',
-            style: const TextStyle(fontSize: 12, color: textMuted),
+            style: const TextStyle(fontSize: 12.5, color: textMuted),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           ElevatedButton(
             onPressed: () {
               setState(() => selectedMonth = DateTime.now());
@@ -1254,16 +1349,17 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
               fetchAttendanceLogs();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: primaryColor,
-              elevation: 2,
-              shadowColor: primaryColor.withOpacity(0.4),
+              backgroundColor: secondaryColor,
+              elevation: 0,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: goldColor, width: 1),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             ),
             child: const Text('Tampilkan Bulan Ini',
                 style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: Colors.white)),
           ),
@@ -1297,9 +1393,12 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
       context: context,
       builder: (context) => Dialog(
         backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: goldColor.withOpacity(0.6), width: 1),
+        ),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1307,25 +1406,29 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: softBlue,
-                      borderRadius: BorderRadius.circular(8),
+                      color: goldSoft,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: goldColor.withOpacity(0.6)),
                     ),
                     child: const Icon(Icons.calendar_month_rounded,
-                        color: primaryColor, size: 16),
+                        color: goldDark, size: 16),
                   ),
                   const SizedBox(width: 8),
                   const Text('Pilih Periode',
                       style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 17,
                           fontWeight: FontWeight.w800,
                           color: secondaryColor)),
                 ],
               ),
               const SizedBox(height: 12),
+              _goldDivider(margin: const EdgeInsets.symmetric(horizontal: 24)),
+              const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
                   color: softBlue,
                   borderRadius: BorderRadius.circular(12),
@@ -1337,12 +1440,12 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                     isDense: true,
                     dropdownColor: Colors.white,
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: textDark,
                     ),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                        color: primaryColor),
+                        color: goldDark),
                     items: years
                         .map((y) => DropdownMenuItem(
                             value: y, child: Text(y.toString())))
@@ -1351,22 +1454,22 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 4,
-                  childAspectRatio: 1.7,
-                  crossAxisSpacing: 6,
-                  mainAxisSpacing: 6,
+                  childAspectRatio: 1.6,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
                 ),
                 itemCount: 12,
                 itemBuilder: (context, index) {
                   int monthIndex = index + 1;
                   bool isSelected = monthIndex == selectedMonthIndex;
                   return InkWell(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     onTap: () => Navigator.pop(
                         context, DateTime(selectedYear, monthIndex, 1)),
                     child: Container(
@@ -1379,13 +1482,18 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                               )
                             : null,
                         color: isSelected ? null : softBlue,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? goldColor
+                              : goldColor.withOpacity(0.2),
+                        ),
                       ),
                       child: Center(
                         child: Text(
                           months[index],
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             color: isSelected ? Colors.white : textDark,
                             fontWeight:
                                 isSelected ? FontWeight.bold : FontWeight.w500,
@@ -1396,12 +1504,12 @@ class _AttendanceLogScreenState extends State<AttendanceLogScreen> {
                   );
                 },
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Batal',
                       style: TextStyle(
-                          color: primaryColor, fontWeight: FontWeight.w700))),
+                          color: goldDark, fontWeight: FontWeight.w700))),
             ],
           ),
         ),
@@ -1560,7 +1668,9 @@ class _ZoomablePhotoViewerState extends State<_ZoomablePhotoViewer>
                 decoration: BoxDecoration(
                   color: Colors.black.withOpacity(0.5),
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24),
+                  border: Border.all(
+                      color:
+                          _AttendanceLogScreenState.goldColor.withOpacity(0.8)),
                 ),
                 child: IconButton(
                   icon: const Icon(Icons.close_rounded,
@@ -1604,7 +1714,9 @@ class _ZoomablePhotoViewerState extends State<_ZoomablePhotoViewer>
                   decoration: BoxDecoration(
                     color: Colors.black.withOpacity(0.5),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white24),
+                    border: Border.all(
+                        color: _AttendanceLogScreenState.goldColor
+                            .withOpacity(0.6)),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,

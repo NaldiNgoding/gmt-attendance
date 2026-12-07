@@ -485,7 +485,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
     if (!canCheckInOut && widget.isCheckIn) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Anda harus berada di lokasi kantor untuk Check In"),
+          content: Text("Anda harus berada di lokasi kantor untuk Clock In"),
           backgroundColor: Colors.red,
         ),
       );
@@ -1389,7 +1389,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
             ),
           _buildActionButton(
             label:
-                widget.isCheckIn ? "LANJUT KE CHECK IN" : "LANJUT KE CHECK OUT",
+                widget.isCheckIn ? "LANJUT KE Clock In" : "LANJUT KE Clock Out",
             icon: widget.isCheckIn ? Icons.login : Icons.logout,
             colors: widget.isCheckIn
                 ? const [_kBlue, _kBlueSoft]
@@ -1397,7 +1397,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
           ),
           if (!canCheckInOut && !widget.isCheckIn && hasCheckedInToday)
             _buildActionButton(
-              label: "CHECK OUT (DI LUAR LOKASI)",
+              label: "Clock Out (DI LUAR LOKASI)",
               icon: Icons.logout,
               colors: const [Color(0xFFB91C1C), _kBad],
             ),
@@ -1413,7 +1413,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
       backgroundColor: _kBg,
       appBar: AppBar(
         title: Text(
-          widget.isCheckIn ? "Check In" : "Check Out",
+          widget.isCheckIn ? "Clock In" : "Clock Out",
           style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w700,
