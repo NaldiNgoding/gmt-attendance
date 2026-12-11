@@ -13,8 +13,9 @@ void main() async {
   // ==================== HIVE INIT ====================
   await Hive.initFlutter();
   await Hive.openBox('pending_attendance'); // antrian clock in/out offline
-  await Hive.openBox('cached_home_data');   // cache data home
-  await Hive.openBox('app_settings');       // settings tambahan
+  await Hive.openBox('cached_home_data'); // cache data home
+  await Hive.openBox('app_settings'); // settings tambahan
+  await Hive.openBox('cached_user_data'); // ← untuk cache user data
 
   // ==================== CONNECTION SERVICE ====================
   // Dipanggil SETELAH Hive siap, supaya auto-sync tidak crash.

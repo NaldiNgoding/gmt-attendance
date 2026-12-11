@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'connection_service.dart';
 
 // ====== PALET WARNA ======
 const Color _kNavy = Color(0xFF0B2A6F);
@@ -260,23 +261,53 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
   // FETCH LOCATION — CACHE-FIRST
   // ============================================================
   Future<bool> _fetchLocationFromApi(String locId) async {
-    // Step 1: Cek cache dulu — kalau ada, langsung pakai
+    final isOffline =
+        ConnectionService.instance.status.value == ConnectionStatus.offline;
+
+    // ------------------------------------------------------------
+    // 1) Kalau online → fetch dari server dulu (fresh data)
+    // ------------------------------------------------------------
+    if (!isOffline) {
+      debugPrint("[CheckLocation] 🌐 online, fetch dari server...");
+      final ok = await _fetchFromServer(locId);
+      if (ok) {
+        _isUsingCachedLocation = false;
+        return true;
+      }
+
+      // Server gagal, fallback ke cache (kalau ada)
+      debugPrint("[CheckLocation] ⚠️ server gagal, fallback ke cache");
+      final cached = await _loadLocationCache();
+      if (cached != null) {
+        locationData = cached;
+        _isUsingCachedLocation = true;
+        _cachedRadius =
+            double.tryParse((cached["radius"] ?? 100).toString()) ?? 100.0;
+        return true;
+      }
+
+      // Tidak ada cache & server gagal
+      _fail("Tidak bisa akses server & belum ada cache lokasi.\n"
+          "Buka aplikasi saat online minimal sekali.");
+      return false;
+    }
+
+    // ------------------------------------------------------------
+    // 2) Kalau offline → pakai cache, kalau tidak ada → fail
+    // ------------------------------------------------------------
+    debugPrint("[CheckLocation] 📴 offline, pakai cache...");
     final cached = await _loadLocationCache();
     if (cached != null) {
-      debugPrint("[CheckLocation] 📦 pakai cache lokasi");
       locationData = cached;
       _isUsingCachedLocation = true;
       _cachedRadius =
           double.tryParse((cached["radius"] ?? 100).toString()) ?? 100.0;
-
-      // Refresh di background (silent, kalau online)
-      _refreshLocationCacheInBackground(locId);
       return true;
     }
 
-    // Step 2: Cache kosong → harus fetch dari server
-    debugPrint("[CheckLocation] 🌐 cache kosong, fetch dari server...");
-    return await _fetchFromServer(locId);
+    _fail("Anda sedang offline & belum ada cache lokasi.\n"
+        "Buka aplikasi saat online minimal sekali.");
+    return false;
   }
 
   Future<bool> _fetchFromServer(String locId) async {
@@ -313,30 +344,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
           "Buka aplikasi saat online minimal sekali.");
       return false;
     }
-  }
-
-  /// Refresh cache di background — fire & forget, tidak block UI.
-  void _refreshLocationCacheInBackground(String locId) {
-    Future.microtask(() async {
-      try {
-        final url = Uri.parse("$_kBaseUrl/api/getlocationbyid?id=$locId");
-        final res = await http.get(url).timeout(const Duration(seconds: 8));
-        if (res.statusCode == 200) {
-          final result = jsonDecode(res.body) as Map<String, dynamic>;
-          if (result['success'] == true &&
-              result['data'] is List &&
-              (result['data'] as List).isNotEmpty) {
-            await _saveLocationCache(
-              Map<String, dynamic>.from(result['data'][0]),
-            );
-            debugPrint("[CheckLocation] 🔄 cache refreshed in background");
-          }
-        }
-      } catch (_) {
-        // Silent — memang offline
-      }
-    });
-  }
+  } 
 
   // ============================================================
   // PERMISSIONS & POSITION
@@ -477,7 +485,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
     if (!canCheckInOut && widget.isCheckIn) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Anda harus berada di lokasi kantor untuk Check In"),
+          content: Text("Anda harus berada di lokasi kantor untuk Clock In"),
           backgroundColor: Colors.red,
         ),
       );
@@ -1381,7 +1389,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
             ),
           _buildActionButton(
             label:
-                widget.isCheckIn ? "LANJUT KE CHECK IN" : "LANJUT KE CHECK OUT",
+                widget.isCheckIn ? "LANJUT KE Clock In" : "LANJUT KE Clock Out",
             icon: widget.isCheckIn ? Icons.login : Icons.logout,
             colors: widget.isCheckIn
                 ? const [_kBlue, _kBlueSoft]
@@ -1389,7 +1397,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
           ),
           if (!canCheckInOut && !widget.isCheckIn && hasCheckedInToday)
             _buildActionButton(
-              label: "CHECK OUT (DI LUAR LOKASI)",
+              label: "Clock Out (DI LUAR LOKASI)",
               icon: Icons.logout,
               colors: const [Color(0xFFB91C1C), _kBad],
             ),
@@ -1405,7 +1413,7 @@ class _CheckLocationPageState extends State<CheckLocationPage> {
       backgroundColor: _kBg,
       appBar: AppBar(
         title: Text(
-          widget.isCheckIn ? "Check In" : "Check Out",
+          widget.isCheckIn ? "Clock In" : "Clock Out",
           style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w700,

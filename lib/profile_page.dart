@@ -19,7 +19,51 @@ import 'login_page.dart';
 //   - POST /api/new_upload_profile_picture                  → upload photo
 // ─────────────────────────────────────────────────────────────────────────────
 
-const String _kBaseUrl = "http://192.168.0.5:8000";
+const String _kBaseUrl = "https://192.168.0.5:8080";
+
+// ── Luxury tokens (putih • biru • gold) ──────────────────────────────────────
+const Color _kRoyal = Color(0xFF1F5FBF);
+const Color _kGoldLight = Color(0xFFF1DDA3);
+const Color _kGoldDark = Color(0xFF9B7A2A);
+const Color _kGoldSoft = Color(0xFFFBF5E4);
+const Color _kGoldC = Color(0xFFC9A24B);
+
+const LinearGradient _kGoldGradient = LinearGradient(
+  begin: Alignment.centerLeft,
+  end: Alignment.centerRight,
+  colors: [_kGoldDark, _kGoldC, _kGoldLight, _kGoldC],
+);
+
+BoxDecoration _luxCard({double radius = 20}) {
+  return BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: _kGoldC.withOpacity(0.45), width: 1),
+    boxShadow: [
+      BoxShadow(
+        color: const Color(0xFF0A2351).withOpacity(0.07),
+        blurRadius: 18,
+        offset: const Offset(0, 7),
+      ),
+    ],
+  );
+}
+
+Widget _goldDivider({EdgeInsets? margin}) {
+  return Container(
+    height: 1,
+    margin: margin,
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: [
+          _kGoldC.withOpacity(0.0),
+          _kGoldC.withOpacity(0.75),
+          _kGoldC.withOpacity(0.0),
+        ],
+      ),
+    ),
+  );
+}
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -31,13 +75,13 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage>
     with TickerProviderStateMixin {
   // ── palette ───────────────────────────────────────────────────────────────
-  static const _navy = Color.fromARGB(255, 6, 70, 148);
-  static const _navyDeep = Color(0xFF021F47);
-  static const _surface = Color(0xFFF7F8FA);
-  static const _success = Color(0xFF27AE60);
-  static const _warning = Color(0xFFE67E22);
-  static const _accent = Color(0xFF9E6CC8);
-  static const _gold = Color(0xFFD4A853);
+  static const _navy = Color(0xFF0A2351);
+  static const _navyDeep = Color(0xFF06183A);
+  static const _surface = Color(0xFFF7F9FD);
+  static const _success = Color(0xFF2E9E6B);
+  static const _warning = Color(0xFF9B7A2A);
+  static const _accent = Color(0xFF1F5FBF);
+  static const _gold = Color(0xFFC9A24B);
 
   // ── state ─────────────────────────────────────────────────────────────────
   Map<String, dynamic>? _personal;
@@ -281,26 +325,30 @@ class _ProfilePageState extends State<ProfilePage>
       backgroundColor: Colors.transparent,
       builder: (_) => Container(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          border: Border(top: BorderSide(color: _gold, width: 2)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 40,
-              height: 4,
+              width: 42,
+              height: 5,
               decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(2),
+                gradient: _kGoldGradient,
+                borderRadius: BorderRadius.circular(3),
               ),
             ),
             const SizedBox(height: 20),
             const Text(
               'Ubah Foto Profil',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                  fontSize: 17, fontWeight: FontWeight.w800, color: _navy),
             ),
+            const SizedBox(height: 12),
+            _goldDivider(margin: const EdgeInsets.symmetric(horizontal: 40)),
             const SizedBox(height: 16),
             _PhotoSourceTile(
               icon: Icons.photo_camera_rounded,
@@ -333,8 +381,12 @@ class _ProfilePageState extends State<ProfilePage>
       SnackBar(
         content: Text(msg),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: success ? _success : Colors.red.shade600,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        backgroundColor: success ? _navy : Colors.red.shade600,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+              color: success ? _gold : Colors.transparent, width: 1),
+        ),
         margin: const EdgeInsets.all(16),
         duration: const Duration(seconds: 3),
       ),
@@ -419,6 +471,93 @@ class _ProfilePageState extends State<ProfilePage>
   }
 
   // ══════════════════════════════════════════════════════════════════════════
+  //  SHARED SHEET STYLING (tampilan saja)
+  // ══════════════════════════════════════════════════════════════════════════
+  BoxDecoration _sheetDecoration() {
+    return BoxDecoration(
+      color: Colors.white,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      border: Border(top: BorderSide(color: _gold, width: 2)),
+    );
+  }
+
+  Widget _sheetHandle() {
+    return Center(
+      child: Container(
+        width: 42,
+        height: 5,
+        decoration: BoxDecoration(
+          gradient: _kGoldGradient,
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) {
+    return Row(
+      children: [
+        Container(
+          width: 3,
+          height: 12,
+          decoration: BoxDecoration(
+            color: _gold,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 7),
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.1,
+            color: _navy,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _saveButtonChild() {
+    return const Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          'Simpan Perubahan',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.3,
+          ),
+        ),
+        SizedBox(width: 9),
+        Icon(Icons.arrow_forward_rounded, size: 18, color: _kGoldLight),
+      ],
+    );
+  }
+
+  ButtonStyle _saveButtonStyle() {
+    return ElevatedButton.styleFrom(
+      backgroundColor: _navy,
+      disabledBackgroundColor: _navy.withOpacity(0.7),
+      foregroundColor: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: _gold, width: 1),
+      ),
+    );
+  }
+
+  InputBorder _inputBorder(Color color, [double width = 1]) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(15),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   //  UPDATE IN PROFILE PAGE
   // ══════════════════════════════════════════════════════════════════════════
 
@@ -467,12 +606,7 @@ class _ProfilePageState extends State<ProfilePage>
             bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
           ),
           child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-            ),
+            decoration: _sheetDecoration(),
             child: SafeArea(
               top: false,
               child: SingleChildScrollView(
@@ -484,16 +618,7 @@ class _ProfilePageState extends State<ProfilePage>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Drag handle
-                      Center(
-                        child: Container(
-                          width: 38,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE2E6EC),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
+                      _sheetHandle(),
 
                       const SizedBox(height: 24),
 
@@ -508,9 +633,9 @@ class _ProfilePageState extends State<ProfilePage>
                                   'Nomor Telepon',
                                   style: TextStyle(
                                     fontSize: 21,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.5,
-                                    color: Color(0xFF172B4D),
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                    color: _navy,
                                   ),
                                 ),
                                 const SizedBox(height: 6),
@@ -527,8 +652,11 @@ class _ProfilePageState extends State<ProfilePage>
                           ),
                           const SizedBox(width: 12),
                           Material(
-                            color: const Color(0xFFF3F5F8),
-                            shape: const CircleBorder(),
+                            color: _kGoldSoft,
+                            shape: CircleBorder(
+                              side: BorderSide(
+                                  color: _gold.withOpacity(0.6)),
+                            ),
                             child: IconButton(
                               onPressed: () {
                                 Navigator.pop(sheetContext);
@@ -536,7 +664,7 @@ class _ProfilePageState extends State<ProfilePage>
                               icon: const Icon(
                                 Icons.close_rounded,
                                 size: 19,
-                                color: Color(0xFF526176),
+                                color: _kGoldDark,
                               ),
                               tooltip: 'Tutup',
                             ),
@@ -544,18 +672,12 @@ class _ProfilePageState extends State<ProfilePage>
                         ],
                       ),
 
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 22),
+                      _goldDivider(),
+                      const SizedBox(height: 22),
 
                       // Input label
-                      const Text(
-                        'PHONE NUMBER',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.1,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
+                      _fieldLabel('PHONE NUMBER'),
 
                       const SizedBox(height: 10),
 
@@ -574,7 +696,7 @@ class _ProfilePageState extends State<ProfilePage>
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF172B4D),
+                          color: _navy,
                           letterSpacing: 0.2,
                         ),
                         decoration: InputDecoration(
@@ -586,48 +708,22 @@ class _ProfilePageState extends State<ProfilePage>
                           ),
                           prefixIcon: const Icon(
                             Icons.phone_iphone_rounded,
-                            color: Color(0xFF064694),
+                            color: _kGoldDark,
                             size: 21,
                           ),
                           counterText: '',
                           filled: true,
-                          fillColor: const Color(0xFFF7F9FC),
+                          fillColor: const Color(0xFFF8FAFD),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 18,
                           ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE8EDF4),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE8EDF4),
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(
-                              color: Color(0xFF064694),
-                              width: 1.5,
-                            ),
-                          ),
-                          errorBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFDC5555),
-                            ),
-                          ),
-                          focusedErrorBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFDC5555),
-                              width: 1.2,
-                            ),
-                          ),
+                          border: _inputBorder(_gold.withOpacity(0.35)),
+                          enabledBorder: _inputBorder(_gold.withOpacity(0.35)),
+                          focusedBorder: _inputBorder(_gold, 1.6),
+                          errorBorder: _inputBorder(const Color(0xFFDC5555)),
+                          focusedErrorBorder:
+                              _inputBorder(const Color(0xFFDC5555), 1.2),
                         ),
                         validator: (value) {
                           final phone = (value ?? '').trim();
@@ -658,10 +754,10 @@ class _ProfilePageState extends State<ProfilePage>
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.info_outline_rounded,
                             size: 15,
-                            color: Colors.blueGrey.shade400,
+                            color: _kGoldDark,
                           ),
                           const SizedBox(width: 7),
                           Expanded(
@@ -692,32 +788,8 @@ class _ProfilePageState extends State<ProfilePage>
                               );
                             }
                           },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _navy,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Simpan Perubahan',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.1,
-                                ),
-                              ),
-                              SizedBox(width: 9),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 18,
-                              ),
-                            ],
-                          ),
+                          style: _saveButtonStyle(),
+                          child: _saveButtonChild(),
                         ),
                       ),
 
@@ -846,47 +918,20 @@ class _ProfilePageState extends State<ProfilePage>
       return InputDecoration(
         prefixIcon: Icon(
           icon,
-          color: _navy,
+          color: _kGoldDark,
           size: 21,
         ),
         filled: true,
-        fillColor: const Color(0xFFF7F9FC),
+        fillColor: const Color(0xFFF8FAFD),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 17,
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(
-            color: Color(0xFFE8EDF4),
-          ),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(
-            color: Color(0xFFE8EDF4),
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(
-            color: Color(0xFF064694),
-            width: 1.5,
-          ),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(
-            color: Color(0xFFDC5555),
-          ),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(
-            color: Color(0xFFDC5555),
-            width: 1.2,
-          ),
-        ),
+        border: _inputBorder(_gold.withOpacity(0.35)),
+        enabledBorder: _inputBorder(_gold.withOpacity(0.35)),
+        focusedBorder: _inputBorder(_gold, 1.6),
+        errorBorder: _inputBorder(const Color(0xFFDC5555)),
+        focusedErrorBorder: _inputBorder(const Color(0xFFDC5555), 1.2),
       );
     }
 
@@ -901,15 +946,7 @@ class _ProfilePageState extends State<ProfilePage>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label.toUpperCase(),
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.1,
-              color: Color(0xFF64748B),
-            ),
-          ),
+          _fieldLabel(label.toUpperCase()),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             value: value,
@@ -923,13 +960,13 @@ class _ProfilePageState extends State<ProfilePage>
             ),
             icon: const Icon(
               Icons.keyboard_arrow_down_rounded,
-              color: Color(0xFF718096),
+              color: _kGoldDark,
             ),
             decoration: fieldDecoration(icon),
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF172B4D),
+              color: _navy,
             ),
             items: options.map((option) {
               return DropdownMenuItem<String>(
@@ -968,12 +1005,7 @@ class _ProfilePageState extends State<ProfilePage>
               bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
             ),
             child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-              ),
+              decoration: _sheetDecoration(),
               child: SafeArea(
                 top: false,
                 child: StatefulBuilder(
@@ -1024,16 +1056,7 @@ class _ProfilePageState extends State<ProfilePage>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             // Drag handle
-                            Center(
-                              child: Container(
-                                width: 38,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE2E6EC),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            ),
+                            _sheetHandle(),
 
                             const SizedBox(height: 24),
 
@@ -1044,8 +1067,8 @@ class _ProfilePageState extends State<ProfilePage>
                                 const Text(
                                   'Personal Details',
                                   style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w800,
                                     color: _navy,
                                   ),
                                 ),
@@ -1056,20 +1079,24 @@ class _ProfilePageState extends State<ProfilePage>
                                   icon: const Icon(
                                     Icons.edit_rounded,
                                     size: 20,
-                                    color: _navy,
+                                    color: _kGoldDark,
                                   ),
                                   tooltip: 'Edit Personal Details',
                                   style: IconButton.styleFrom(
-                                    backgroundColor: const Color(0xFFF0F3F8),
+                                    backgroundColor: _kGoldSoft,
                                     shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
+                                      borderRadius: BorderRadius.circular(12),
+                                      side: BorderSide(
+                                          color: _gold.withOpacity(0.6)),
                                     ),
                                   ),
                                 ),
                               ],
                             ),
 
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 18),
+                            _goldDivider(),
+                            const SizedBox(height: 22),
 
                             // Gender
                             dropdownField(
@@ -1136,15 +1163,7 @@ class _ProfilePageState extends State<ProfilePage>
                             const SizedBox(height: 20),
 
                             // Address: tetap menggunakan TextFormField
-                            const Text(
-                              'ADDRESS',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.1,
-                                color: Color(0xFF64748B),
-                              ),
-                            ),
+                            _fieldLabel('ADDRESS'),
 
                             const SizedBox(height: 10),
 
@@ -1172,7 +1191,7 @@ class _ProfilePageState extends State<ProfilePage>
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xFF172B4D),
+                                color: _navy,
                                 height: 1.5,
                               ),
                             ),
@@ -1186,7 +1205,7 @@ class _ProfilePageState extends State<ProfilePage>
                                 const Icon(
                                   Icons.info_outline_rounded,
                                   size: 15,
-                                  color: Color(0xFF94A3B8),
+                                  color: _kGoldDark,
                                 ),
                                 const SizedBox(width: 7),
                                 Expanded(
@@ -1210,44 +1229,17 @@ class _ProfilePageState extends State<ProfilePage>
                               height: 52,
                               child: ElevatedButton(
                                 onPressed: isSubmitting ? null : submitDetails,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _navy,
-                                  disabledBackgroundColor:
-                                      _navy.withOpacity(0.7),
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(15),
-                                  ),
-                                ),
+                                style: _saveButtonStyle(),
                                 child: isSubmitting
                                     ? const SizedBox(
                                         width: 20,
                                         height: 20,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          color: Colors.white,
+                                          color: _kGoldLight,
                                         ),
                                       )
-                                    : const Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            'Simpan Perubahan',
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                              letterSpacing: 0.1,
-                                            ),
-                                          ),
-                                          SizedBox(width: 9),
-                                          Icon(
-                                            Icons.arrow_forward_rounded,
-                                            size: 18,
-                                          ),
-                                        ],
-                                      ),
+                                    : _saveButtonChild(),
                               ),
                             ),
 
@@ -1497,7 +1489,7 @@ class _ProfilePageState extends State<ProfilePage>
       body: Stack(
         children: [
           if (_loading)
-            const Center(child: CircularProgressIndicator(color: _navy))
+            const Center(child: CircularProgressIndicator(color: _gold))
           else if (_error != null)
             _buildError()
           else
@@ -1525,11 +1517,12 @@ class _ProfilePageState extends State<ProfilePage>
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Colors.red.shade50,
+                color: _kGoldSoft,
                 shape: BoxShape.circle,
+                border: Border.all(color: _gold, width: 1.2),
               ),
-              child: Icon(Icons.cloud_off_rounded,
-                  size: 40, color: Colors.red.shade400),
+              child: const Icon(Icons.cloud_off_rounded,
+                  size: 40, color: _kGoldDark),
             ),
             const SizedBox(height: 20),
             Text(
@@ -1537,22 +1530,26 @@ class _ProfilePageState extends State<ProfilePage>
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
+                fontWeight: FontWeight.w700,
+                color: _navy,
               ),
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               onPressed: _loadAll,
-              icon: const Icon(Icons.refresh_rounded, size: 18),
+              icon: const Icon(Icons.refresh_rounded,
+                  size: 18, color: _kGoldLight),
               label: const Text('Coba Lagi'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: _navy,
                 foregroundColor: Colors.white,
+                elevation: 0,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: _gold),
+                ),
               ),
             ),
           ],
@@ -1754,15 +1751,22 @@ class _ProfilePageState extends State<ProfilePage>
           sliver: SliverToBoxAdapter(
             child: FadeTransition(
               opacity: _cardFades[4],
-              child: Center(
-                child: Text(
-                  'GMT Attendance • v1.0.0',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey.shade400,
-                    letterSpacing: 0.8,
+              child: Column(
+                children: [
+                  _goldDivider(
+                      margin: const EdgeInsets.symmetric(horizontal: 60)),
+                  const SizedBox(height: 12),
+                  const Center(
+                    child: Text(
+                      'GMT Attendance • v1.0.0',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _kGoldDark,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
@@ -1792,7 +1796,7 @@ class _ProfilePageState extends State<ProfilePage>
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [_navyDeep, _navy, Color(0xFF0A5FC4)],
+                      colors: [_navyDeep, _navy, Color(0xFF1F5FBF)],
                       stops: [0.0, 0.55, 1.0],
                     ),
                   ),
@@ -1807,7 +1811,7 @@ class _ProfilePageState extends State<ProfilePage>
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.06),
+                              color: _gold.withOpacity(0.25),
                               width: 1,
                             ),
                           ),
@@ -1822,7 +1826,7 @@ class _ProfilePageState extends State<ProfilePage>
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.04),
+                              color: _gold.withOpacity(0.18),
                               width: 1,
                             ),
                           ),
@@ -1842,6 +1846,10 @@ class _ProfilePageState extends State<ProfilePage>
                       ),
                       Positioned.fill(
                         child: CustomPaint(painter: _DotGridPainter()),
+                      ),
+                      // Garis gold di tepi diagonal
+                      Positioned.fill(
+                        child: CustomPaint(painter: _GoldEdgePainter()),
                       ),
                     ],
                   ),
@@ -1903,8 +1911,8 @@ class _ProfilePageState extends State<ProfilePage>
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                                 colors: [
-                                  Color(0xFF1A5BBD),
-                                  Color(0xFF0D3A7A),
+                                  Color(0xFF1F5FBF),
+                                  Color(0xFF0A2351),
                                 ],
                               ),
                               image: _profileImageBytes != null
@@ -1970,7 +1978,7 @@ class _ProfilePageState extends State<ProfilePage>
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
                                           valueColor:
-                                              AlwaysStoppedAnimation(_navy),
+                                              AlwaysStoppedAnimation(_gold),
                                         ),
                                       )
                                     : const Icon(
@@ -1991,28 +1999,28 @@ class _ProfilePageState extends State<ProfilePage>
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
-                        letterSpacing: 0.2,
+                        letterSpacing: 0.3,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 4),
+                          horizontal: 16, vertical: 5),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.12),
+                        color: Colors.white.withOpacity(0.10),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.18),
+                          color: _gold.withOpacity(0.8),
                           width: 1,
                         ),
                       ),
                       child: Text(
                         _e('jobpositionname', 'Employee'),
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white.withOpacity(0.85),
-                          letterSpacing: 0.4,
+                          fontWeight: FontWeight.w600,
+                          color: _kGoldLight,
+                          letterSpacing: 0.5,
                         ),
                       ),
                     ),
@@ -2036,17 +2044,7 @@ class _ProfilePageState extends State<ProfilePage>
       offset: const Offset(0, -20),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.07),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
+        decoration: _luxCard(radius: 22),
         child: Row(
           children: [
             _StatCell(
@@ -2084,19 +2082,20 @@ class _ProfilePageState extends State<ProfilePage>
       backgroundColor: Colors.transparent,
       builder: (_) => Container(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(top: BorderSide(color: _gold, width: 2)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 40,
-              height: 4,
+              width: 42,
+              height: 5,
               decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(2),
+                gradient: _kGoldGradient,
+                borderRadius: BorderRadius.circular(3),
               ),
             ),
             const SizedBox(height: 24),
@@ -2104,15 +2103,17 @@ class _ProfilePageState extends State<ProfilePage>
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: Colors.red.shade50,
+                color: _kGoldSoft,
                 shape: BoxShape.circle,
+                border: Border.all(color: _gold, width: 1.2),
               ),
-              child: Icon(Icons.logout_rounded,
-                  color: Colors.red.shade400, size: 28),
+              child: const Icon(Icons.logout_rounded,
+                  color: _kGoldDark, size: 28),
             ),
             const SizedBox(height: 16),
             const Text('Log Out?',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                style: TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w800, color: _navy)),
             const SizedBox(height: 8),
             Text(
               'Anda akan keluar dari akun ini.\nData akan tetap tersimpan.',
@@ -2131,15 +2132,15 @@ class _ProfilePageState extends State<ProfilePage>
                     onPressed: () => Navigator.pop(context),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: BorderSide(color: Colors.grey.shade300),
+                      side: BorderSide(color: _gold.withOpacity(0.8)),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14)),
                     ),
                     child: const Text(
                       'Batal',
                       style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
+                        fontWeight: FontWeight.w700,
+                        color: _navy,
                       ),
                     ),
                   ),
@@ -2226,12 +2227,12 @@ class _BackButton extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.18),
+          color: Colors.white.withOpacity(0.14),
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withOpacity(0.25), width: 1),
+          border: Border.all(color: _kGoldC.withOpacity(0.8), width: 1.2),
         ),
-        child:
-            const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 18),
+        child: const Icon(Icons.arrow_back_rounded,
+            color: _kGoldLight, size: 18),
       ),
     );
   }
@@ -2255,27 +2256,32 @@ class _StatCell extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 46,
+            height: 46,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.10),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF0A2351), Color(0xFF1F5FBF)],
+              ),
               shape: BoxShape.circle,
+              border: Border.all(color: _kGoldC, width: 1.3),
             ),
-            child: Icon(icon, color: color, size: 20),
+            child: Icon(icon, color: _kGoldLight, size: 20),
           ),
           const SizedBox(height: 8),
           Text(value,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
-                color: color,
+                color: Color(0xFF0A2351),
               )),
           const SizedBox(height: 2),
           Text(label,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 11,
-                color: Colors.grey.shade500,
-                fontWeight: FontWeight.w500,
+                color: Color(0xFF7683A0),
+                fontWeight: FontWeight.w600,
               )),
         ],
       ),
@@ -2286,7 +2292,21 @@ class _StatCell extends StatelessWidget {
 class _StatDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Container(width: 1, height: 52, color: Colors.grey.shade100);
+    return Container(
+      width: 1.5,
+      height: 56,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            _kGoldC.withOpacity(0.0),
+            _kGoldC,
+            _kGoldC.withOpacity(0.0),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -2310,85 +2330,90 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: iconColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(icon, color: iconColor, size: 16),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ),
-                if (isSaving)
+      decoration: _luxCard(radius: 22),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(21),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Aksen gold di bagian atas kartu
+            Container(
+              height: 3,
+              decoration: const BoxDecoration(gradient: _kGoldGradient),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Row(
+                children: [
                   Container(
-                    width: 48,
-                    height: 48,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0F3F8),
-                      borderRadius: BorderRadius.circular(10),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF0A2351), Color(0xFF1F5FBF)],
+                      ),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: _kGoldC, width: 1.1),
                     ),
-                    child: Center(
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: _ProfilePageState._navy,
+                    child: Icon(icon, color: _kGoldLight, size: 17),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                        color: Color(0xFF0A2351),
+                      ),
+                    ),
+                  ),
+                  if (isSaving)
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: _kGoldSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: _kGoldC,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (onEdit != null)
+                    IconButton(
+                      onPressed: onEdit,
+                      tooltip: 'Edit $title',
+                      icon: const Icon(
+                        Icons.edit_rounded,
+                        size: 18,
+                        color: _kGoldDark,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: _kGoldSoft,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: _kGoldC.withOpacity(0.6)),
                         ),
                       ),
                     ),
-                  )
-                else if (onEdit != null)
-                  IconButton(
-                    onPressed: onEdit,
-                    tooltip: 'Edit $title',
-                    icon: const Icon(
-                      Icons.edit_rounded,
-                      size: 18,
-                      color: _ProfilePageState._navy,
-                    ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFF0F3F8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Divider(color: Colors.grey.shade100, height: 1),
-          ...children,
-        ],
+            _goldDivider(margin: const EdgeInsets.symmetric(horizontal: 16)),
+            ...children,
+          ],
+        ),
       ),
     );
   }
@@ -2419,13 +2444,14 @@ class _InfoRow extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(10),
+                  color: _kGoldSoft,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: _kGoldC.withOpacity(0.55)),
                 ),
-                child: Icon(icon, color: color, size: 16),
+                child: Icon(icon, color: const Color(0xFF0A2351), size: 17),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -2433,10 +2459,10 @@ class _InfoRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(label,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 11,
-                          color: Colors.grey.shade500,
-                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF7683A0),
+                          fontWeight: FontWeight.w600,
                         )),
                     const SizedBox(height: 2),
                     Text(
@@ -2445,8 +2471,8 @@ class _InfoRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F1D3A),
                       ),
                     ),
                   ],
@@ -2456,13 +2482,13 @@ class _InfoRow extends StatelessWidget {
               if (onEdit != null) ...[
                 GestureDetector(
                   onTap: onEdit,
-                  child: Icon(
+                  child: const Icon(
                     Icons.edit_rounded,
-                    size: 15,
-                    color: Colors.black87,
+                    size: 16,
+                    color: _kGoldDark,
                   ),
                 ),
-                const SizedBox(width: 10)
+                const SizedBox(width: 12)
               ],
               GestureDetector(
                 onTap: () {
@@ -2471,9 +2497,11 @@ class _InfoRow extends StatelessWidget {
                     SnackBar(
                       content: Text('$label disalin'),
                       behavior: SnackBarBehavior.floating,
-                      backgroundColor: Colors.black87,
+                      backgroundColor: const Color(0xFF0A2351),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(color: _kGoldC),
+                      ),
                       duration: const Duration(seconds: 1),
                     ),
                   );
@@ -2485,7 +2513,12 @@ class _InfoRow extends StatelessWidget {
           ),
         ),
         if (!isLast)
-          Divider(color: Colors.grey.shade100, height: 1, indent: 62),
+          Divider(
+            color: _kGoldC.withOpacity(0.25),
+            height: 1,
+            indent: 64,
+            endIndent: 16,
+          ),
       ],
     );
   }
@@ -2509,24 +2542,29 @@ class _PhotoSourceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.06),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withOpacity(0.15)),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _kGoldC.withOpacity(0.45)),
         ),
         child: Row(
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(10),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [color, const Color(0xFF1F5FBF)],
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _kGoldC),
               ),
-              child: Icon(icon, color: color, size: 18),
+              child: Icon(icon, color: _kGoldLight, size: 18),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -2534,13 +2572,13 @@ class _PhotoSourceTile extends StatelessWidget {
                 label,
                 style: const TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0A2351),
                 ),
               ),
             ),
-            Icon(Icons.chevron_right_rounded,
-                color: Colors.grey.shade400, size: 20),
+            const Icon(Icons.chevron_right_rounded,
+                color: _kGoldDark, size: 20),
           ],
         ),
       ),
@@ -2576,27 +2614,28 @@ class _LogoutButtonState extends State<_LogoutButton> {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
-            color: Colors.red,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.red.shade100, width: 1.5),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.red.shade300, width: 1.4),
             boxShadow: [
               BoxShadow(
-                color: Colors.red.withOpacity(0.06),
+                color: Colors.red.withOpacity(0.08),
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
             ],
           ),
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.logout_rounded, color: Colors.white, size: 18),
-              SizedBox(width: 8),
+              Icon(Icons.logout_rounded, color: Colors.red.shade500, size: 18),
+              const SizedBox(width: 8),
               Text('Log Out',
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white)),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                      color: Colors.red.shade500)),
             ],
           ),
         ),
@@ -2634,6 +2673,27 @@ class _DotGridPainter extends CustomPainter {
         canvas.drawCircle(Offset(x, y), 1.5, paint);
       }
     }
+  }
+
+  @override
+  bool shouldRepaint(_) => false;
+}
+
+/// Garis gold tipis mengikuti tepi diagonal hero.
+class _GoldEdgePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        colors: [_kGoldDark, _kGoldC, _kGoldLight, _kGoldC],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5;
+    canvas.drawLine(
+      Offset(0, size.height - 50),
+      Offset(size.width, size.height),
+      paint,
+    );
   }
 
   @override
