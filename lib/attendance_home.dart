@@ -85,6 +85,9 @@ class _HomePageState extends State<HomePage> {
 
     ConnectionService.instance.status.addListener(_onConnectionChanged);
     _lastConnectionStatus = ConnectionService.instance.status.value;
+
+    // ✅ Paksa cek ping sekarang, jangan tunggu timer 1 menit
+    ConnectionService.instance.refreshNow();
   }
 
   @override
@@ -179,45 +182,64 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _refreshFromNetwork() async {
-    // Kalau offline, jangan coba fetch.
-    if (_connectionStatus == ConnectionStatus.offline) return;
     if (empId.isEmpty) return;
+
+    // Cek dulu: kalau status benar-benar offline dari connectivity,
+    // jangan buang-buang request (opsional, bisa juga tetap coba)
+    if (_connectionStatus == ConnectionStatus.offline &&
+        _lastConnectionStatus == ConnectionStatus.offline) {
+      // masih coba, karena connectivity bisa false positive
+    }
 
     try {
       final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final url = "$kBaseUrl/api/new_gethomedata?employeeid=$empId&date=$today";
+
+      final stopwatch = Stopwatch()..start();
       final response =
           await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
+      stopwatch.stop();
 
-      if (response.statusCode != 200) return;
+      if (response.statusCode == 200) {
+        // ✅ API merespons OK → paksa status jadi good
+        //    (atau weak kalau lambat > 5 detik)
+        ConnectionService.instance.reportSuccess(
+          weak: stopwatch.elapsedMilliseconds > 5000,
+        );
 
-      final json = jsonDecode(response.body);
-      if (json['success'] != true) return;
-      if (json['data'] == null || json['data']['employee'] == null) return;
+        final json = jsonDecode(response.body);
+        if (json['success'] != true) return;
+        if (json['data'] == null || json['data']['employee'] == null) return;
 
-      final data = json['data'] as Map<String, dynamic>;
-      final employee = (data['employee'] as Map).cast<String, dynamic>();
-      final shift = data['shift'] as Map?;
+        final data = json['data'] as Map<String, dynamic>;
+        final employee = (data['employee'] as Map).cast<String, dynamic>();
+        final shift = data['shift'] as Map?;
 
-      if (!mounted) return;
-      setState(() {
-        attendanceData = data['attendance'];
-        shiftData = data['shift'];
+        if (!mounted) return;
+        setState(() {
+          attendanceData = data['attendance'];
+          shiftData = data['shift'];
+          userName = employee['empname']?.toString() ?? userName;
+          userId = employee['userid']?.toString() ?? userId;
+          userAccount = employee['username']?.toString() ?? userAccount;
+          jobPosition = employee['jobposition']?.toString() ?? jobPosition;
+          department = employee['department']?.toString() ?? department;
+          _lastCacheAt = DateTime.now();
+        });
 
-        // Update user fields (kalau ada perubahan dari server).
-        userName = employee['empname']?.toString() ?? userName;
-        userId = employee['userid']?.toString() ?? userId;
-        userAccount = employee['username']?.toString() ?? userAccount;
-        jobPosition = employee['jobposition']?.toString() ?? jobPosition;
-        department = employee['department']?.toString() ?? department;
-
-        _lastCacheAt = DateTime.now();
-      });
-
-      // Simpan ke cache & prefs.
-      await _persistCache(data, employee, shift);
-    } catch (_) {
-      // silent fail — cache tetap tampil
+        await _persistCache(data, employee, shift);
+      } else {
+        // Server hidup tapi error (4xx/5xx) → weak
+        ConnectionService.instance.reportFailure();
+      }
+    } on TimeoutException {
+      ConnectionService.instance.reportFailure();
+    } on SocketException {
+      // Tidak bisa konek sama sekali → langsung offline
+      ConnectionService.instance.reportFailure(immediateOffline: true);
+    } catch (e) {
+      // Parse error / lain-lain → jangan ubah status
+      debugPrint('[HOME] Refresh error: $e');
     }
   }
 
@@ -274,24 +296,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   // ==================== CLOCK IN / OUT ====================
-  Future<void> _clockIn(String base64image) async {
+  Future<void> _clockIn(String base64image, String locName, String locAddress,
+      String locCoord) async {
     final prefs = await SharedPreferences.getInstance();
     final empIdLocal = prefs.getString('empid') ?? "";
     final empName = prefs.getString('empname') ?? "";
     final now = DateTime.now();
 
+    // Validasi: Kalau offline langsung tolak
     if (_connectionStatus == ConnectionStatus.offline) {
-      await OfflineService.enqueue(
-        type: 'clock_in',
-        employeeId: empIdLocal,
-        employeeName: empName,
-        base64Image: base64image,
-        locationName: 'Office',
-        locationAddress: 'Jl. ABC',
-        locationCoordinate: '-6.2000,106.8166',
-      );
-      await _refreshPendingCount();
-      return;
+      throw Exception('Tidak ada koneksi internet. Clock In dibatalkan.');
     }
 
     final url = Uri.parse("$kBaseUrl/api/new_clockin");
@@ -305,54 +319,50 @@ class _HomePageState extends State<HomePage> {
       "status": "Present",
       "ext": "jpg",
       "data": base64image,
-      "locationsettingname": "Office",
-      "locationaddress": "Jl. ABC",
-      "locationcoordinate": "-6.2000,106.8166",
+      "locationsettingname": locName, // <-- Pakai lokasi asli
+      "locationaddress": locAddress, // <-- Pakai alamat asli
+      "locationcoordinate": locCoord, // <-- Pakai koordinat asli
       "description": "Clock In",
       "requesttime": DateFormat('yyyy-MM-dd HH:mm:ss').format(now)
     };
 
     try {
-      await http
+      final response = await http
           .post(
             url,
             headers: {"Content-Type": "application/json"},
             body: json.encode(body),
           )
           .timeout(const Duration(seconds: 30));
-    } catch (_) {
-      await OfflineService.enqueue(
-        type: 'clock_in',
-        employeeId: empIdLocal,
-        employeeName: empName,
-        base64Image: base64image,
-        locationName: 'Office',
-        locationAddress: 'Jl. ABC',
-        locationCoordinate: '-6.2000,106.8166',
-      );
-      await _refreshPendingCount();
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        ConnectionService.instance.reportSuccess();
+      } else {
+        ConnectionService.instance.reportFailure();
+        throw Exception(
+            'Server menolak Clock In (Error ${response.statusCode})');
+      }
+    } on TimeoutException {
+      ConnectionService.instance.reportFailure();
+      throw Exception('Koneksi timeout. Clock In dibatalkan.');
+    } on SocketException {
+      ConnectionService.instance.reportFailure(immediateOffline: true);
+      throw Exception('Tidak dapat terhubung ke server. Clock In dibatalkan.');
+    } catch (e) {
+      // Lempar error ke UI
       rethrow;
     }
   }
 
-  Future<void> _clockOut(String base64image) async {
+  Future<void> _clockOut(String base64image, String locName, String locAddress,
+      String locCoord) async {
     final prefs = await SharedPreferences.getInstance();
     final empIdLocal = prefs.getString('empid') ?? "";
     final empName = prefs.getString('empname') ?? "";
     final now = DateTime.now();
 
     if (_connectionStatus == ConnectionStatus.offline) {
-      await OfflineService.enqueue(
-        type: 'clock_out',
-        employeeId: empIdLocal,
-        employeeName: empName,
-        base64Image: base64image,
-        locationName: 'Office',
-        locationAddress: 'Jl. ABC',
-        locationCoordinate: '-6.2000,106.8166',
-      );
-      await _refreshPendingCount();
-      return;
+      throw Exception('Tidak ada koneksi internet. Clock Out dibatalkan.');
     }
 
     final url = Uri.parse("$kBaseUrl/api/new_clockout");
@@ -366,36 +376,54 @@ class _HomePageState extends State<HomePage> {
       "status": "Present",
       "ext": "jpg",
       "data": base64image,
-      "locationsettingname": "Office",
-      "locationaddress": "Jl. ABC",
-      "locationcoordinate": "-6.2000,106.8166",
+      "locationsettingname": locName,
+      "locationaddress": locAddress,
+      "locationcoordinate": locCoord,
       "description": "Clock Out",
       "requesttime": DateFormat('yyyy-MM-dd HH:mm:ss').format(now)
     };
 
     try {
-      await http
+      final response = await http
           .post(
             url,
             headers: {"Content-Type": "application/json"},
             body: json.encode(body),
           )
           .timeout(const Duration(seconds: 30));
-    } catch (_) {
-      await OfflineService.enqueue(
-        type: 'clock_out',
-        employeeId: empIdLocal,
-        employeeName: empName,
-        base64Image: base64image,
-        locationName: 'Office',
-        locationAddress: 'Jl. ABC',
-        locationCoordinate: '-6.2000,106.8166',
-      );
-      await _refreshPendingCount();
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        ConnectionService.instance.reportSuccess();
+      } else {
+        ConnectionService.instance.reportFailure();
+        throw Exception(
+            'Server menolak Clock Out (Error ${response.statusCode})');
+      }
+    } on TimeoutException {
+      ConnectionService.instance.reportFailure();
+      throw Exception('Koneksi timeout. Clock Out dibatalkan.');
+    } on SocketException {
+      ConnectionService.instance.reportFailure(immediateOffline: true);
+      throw Exception('Tidak dapat terhubung ke server. Clock Out dibatalkan.');
+    } catch (e) {
       rethrow;
     }
   }
-
+  void _showErrorDialog(String title, String message) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("OK"),
+          ),
+        ],
+      ),
+    );
+  }
   // ==================== AUTO SYNC ====================
   Future<void> _autoSyncPending() async {
     if (_isAutoSyncing) return;
@@ -1423,6 +1451,7 @@ class _HomePageState extends State<HomePage> {
 
   // Helper biar duplikasi Clock In/Out hilang
   Future<void> _handleClockAction({required bool isCheckIn}) async {
+    // 1. Cek Lokasi
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
@@ -1430,8 +1459,18 @@ class _HomePageState extends State<HomePage> {
       ),
     );
 
+    // Kalau tidak dapat lokasi / batal, stop di sini
     if (result == null || result['canProceed'] != true) return;
 
+    // Ambil data lokasi asli
+    final locData = result['locationData'] as Map<String, dynamic>? ?? {};
+    final locName = locData['name']?.toString() ?? 'Lokasi Terdeteksi';
+    final locAddress = locData['address']?.toString() ?? '-';
+    final locCoordinate = result['currentPosition'] != null
+        ? "${result['currentPosition'].latitude},${result['currentPosition'].longitude}"
+        : '-';
+
+    // 2. Ambil Foto
     final File? photo = await Navigator.push(
       context,
       MaterialPageRoute(
@@ -1452,35 +1491,26 @@ class _HomePageState extends State<HomePage> {
     final bytes = await photo.readAsBytes();
     final base64Image = base64Encode(bytes);
 
-    final wasOffline = _connectionStatus == ConnectionStatus.offline;
-
+    // 3. Proses Clock In / Out
     try {
       if (isCheckIn) {
-        await _clockIn(base64Image);
+        await _clockIn(base64Image, locName, locAddress, locCoordinate);
       } else {
-        await _clockOut(base64Image);
+        await _clockOut(base64Image, locName, locAddress, locCoordinate);
       }
 
       if (!mounted) return;
-      if (wasOffline) {
-        _showOfflineDialog(
-          "${isCheckIn ? 'Check In' : 'Check Out'} Tersimpan (Offline)",
-          "Data absensi Anda sudah tersimpan di perangkat. "
-              "Akan otomatis terkirim saat koneksi kembali.",
-        );
-      } else {
-        _showSuccessDialog(
-          "${isCheckIn ? 'Check In' : 'Check Out'} Berhasil",
-          "Anda berhasil melakukan ${isCheckIn ? 'Check In' : 'Check Out'}.",
-        );
-        await _refreshFromNetwork();
-      }
-    } catch (_) {
+      _showSuccessDialog(
+        "${isCheckIn ? 'Check In' : 'Check Out'} Berhasil",
+        "Anda berhasil melakukan ${isCheckIn ? 'Check In' : 'Check Out'}.",
+      );
+      await _refreshFromNetwork();
+    } catch (e) {
       if (!mounted) return;
-      _showOfflineDialog(
-        "${isCheckIn ? 'Check In' : 'Check Out'} Tersimpan (Gagal Kirim)",
-        "Koneksi terputus. Data sudah disimpan lokal "
-            "dan akan dikirim otomatis nanti.",
+      // Tampilkan pesan error jika gagal (karena tidak ada internet, dll)
+      _showErrorDialog(
+        "Gagal ${isCheckIn ? 'Check In' : 'Check Out'}",
+        e.toString().replaceAll('Exception: ', ''),
       );
     }
   }

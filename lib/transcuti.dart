@@ -19,16 +19,7 @@ class TransCutiPage extends StatefulWidget {
 }
 
 class _TransCutiPageState extends State<TransCutiPage> {
-  // ====== PALET DELUXE ======
-  static const Color kNavy = Color(0xFF0A2A66);
-  static const Color kRoyal = Color(0xFF123E91);
-  static const Color kBlue = Color(0xFF1E63C8);
-  static const Color kSky = Color(0xFF4A90E2);
-  static const Color kIce = Color(0xFFF4F8FF);
-  static const Color kIceAlt = Color(0xFFEAF1FB);
-  static const Color kGold = Color(0xFFD4AF37);
-  static const Color kInk = Color(0xFF16233A);
-  static const Color kMuted = Color(0xFF6B7A90);
+  static const Color kNavy = Color(0xFF0D47A1);
 
   late int _selectedYear;
   bool _isLoading = true;
@@ -43,11 +34,13 @@ class _TransCutiPageState extends State<TransCutiPage> {
 
   double _number(dynamic value) {
     if (value is num) return value.toDouble();
+
     return double.tryParse(value?.toString() ?? '') ?? 0;
   }
 
   List<Map<String, dynamic>> _asMapList(dynamic value) {
     if (value is! List) return [];
+
     return value
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
@@ -79,7 +72,9 @@ class _TransCutiPageState extends State<TransCutiPage> {
   List<Map<String, dynamic>> get _takenFromBalanceTransactions =>
       _taken.where((item) => !_isCarryTransaction(item)).toList();
 
-  double _sumTransactionQty(List<Map<String, dynamic>> transactions) {
+  double _sumTransactionQty(
+    List<Map<String, dynamic>> transactions,
+  ) {
     return transactions.fold<double>(
       0,
       (total, item) => total + _number(item['qty'] ?? item['quantity']).abs(),
@@ -98,12 +93,16 @@ class _TransCutiPageState extends State<TransCutiPage> {
   List<Map<String, dynamic>> get _carryForward =>
       _asMapList(_data['carryforward']);
 
-  double _netTransactionQty(List<Map<String, dynamic>> transactions) {
+  double _netTransactionQty(
+    List<Map<String, dynamic>> transactions,
+  ) {
     return transactions.fold<double>(0, (total, item) {
       final qty = _number(item['qty'] ?? item['quantity']).abs();
       final changeType = item['change_type']?.toString().toLowerCase().trim();
+
       if (changeType == 'add') return total + qty;
       if (changeType == 'sub') return total - qty;
+
       return total;
     });
   }
@@ -119,13 +118,16 @@ class _TransCutiPageState extends State<TransCutiPage> {
 
   Future<void> _loadTransactions() async {
     if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
     try {
-      final uri = Uri.parse('${widget.baseUrl}/gettranscutibyyearempid').replace(
+      final uri = Uri.parse(
+        '${widget.baseUrl}/gettranscutibyyearempid',
+      ).replace(
         queryParameters: {
           'year': _selectedYear.toString(),
           'empid': widget.employeeId,
@@ -139,7 +141,8 @@ class _TransCutiPageState extends State<TransCutiPage> {
 
       if (response.statusCode != 200) {
         throw Exception(
-            'HTTP ${response.statusCode}: gagal mengambil transaksi cuti.');
+          'HTTP ${response.statusCode}: gagal mengambil transaksi cuti.',
+        );
       }
 
       final decoded = jsonDecode(response.body);
@@ -154,17 +157,20 @@ class _TransCutiPageState extends State<TransCutiPage> {
       }
 
       final rawData = decoded['data'];
+
       if (rawData is! Map) {
         throw Exception('Data transaksi cuti tidak ditemukan.');
       }
 
       if (!mounted) return;
+
       setState(() {
         _data = Map<String, dynamic>.from(rawData);
         _isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         _error = e.toString().replaceFirst('Exception: ', '');
         _isLoading = false;
@@ -172,13 +178,13 @@ class _TransCutiPageState extends State<TransCutiPage> {
     }
   }
 
-  // ============================================================
-  // TOP PANEL
-  // ============================================================
   Widget _buildTopPanel() {
     final years = <int>{
       _selectedYear,
-      ...List.generate(5, (index) => DateTime.now().year - index),
+      ...List.generate(
+        5,
+        (index) => DateTime.now().year - index,
+      ),
     }.toList()
       ..sort((a, b) => b.compareTo(a));
 
@@ -188,45 +194,47 @@ class _TransCutiPageState extends State<TransCutiPage> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [kNavy, kRoyal, kBlue, kSky],
-          stops: [0.0, 0.35, 0.75, 1.0],
+          colors: [
+            Color.fromARGB(255, 11, 66, 154),
+            Color.fromARGB(255, 15, 92, 207),
+            Color(0xFF1E88E5),
+          ],
         ),
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(32),
-          bottomRight: Radius.circular(32),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x330A2A66),
-            blurRadius: 24,
-            offset: Offset(0, 10),
-          ),
-        ],
       ),
       padding: EdgeInsets.fromLTRB(
         20,
         MediaQuery.of(context).padding.top + 8,
         20,
-        28,
+        24,
       ),
       child: Column(
         children: [
-          // HEADER
+          // HEADER: tombol Back dan judul halaman
           Row(
             children: [
-              _circleIconButton(
-                icon: Icons.arrow_back_ios_new_rounded,
-                onTap: () => Navigator.of(context).maybePop(),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  onPressed: () {
+                    Navigator.of(context).maybePop();
+                  },
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
               ),
               const Expanded(
                 child: Text(
-                  'Cuti Tahunan',
+                  'Cuti Karyawan/ti Tahunan',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.4,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -234,78 +242,59 @@ class _TransCutiPageState extends State<TransCutiPage> {
             ],
           ),
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
 
-          // SUMMARY CARDS
+          // KARTU REMAINING BALANCE DAN TAKEN
           Row(
             children: [
               Expanded(
                 child: _buildSummaryCard(
                   title: 'Remaining Balance',
                   value: _formatDays(_detailRemainingBalance),
-                  icon: Icons.account_balance_wallet_rounded,
-                  accent: kGold,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
                 child: _buildSummaryCard(
                   title: 'Taken',
                   value: _formatDays(_takenBalance.abs()),
-                  icon: Icons.event_busy_rounded,
-                  accent: Colors.white,
                 ),
               ),
             ],
           ),
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
 
-          // YEAR DROPDOWN
+          // DROPDOWN TAHUN
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x22000000),
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(8),
             ),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<int>(
                 value: _selectedYear,
                 isExpanded: true,
-                icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                    color: kRoyal),
-                dropdownColor: Colors.white,
-                borderRadius: BorderRadius.circular(14),
                 items: years.map((year) {
                   return DropdownMenuItem<int>(
                     value: year,
-                    child: Row(
-                      children: [
-                        const Icon(Icons.calendar_today_rounded,
-                            size: 16, color: kBlue),
-                        const SizedBox(width: 10),
-                        Text(
-                          year.toString(),
-                          style: const TextStyle(
-                            color: kInk,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      year.toString(),
+                      style: const TextStyle(
+                        color: Color(0xFF252525),
+                        fontSize: 18,
+                      ),
                     ),
                   );
                 }).toList(),
                 onChanged: (year) async {
-                  if (year == null || year == _selectedYear) return;
-                  setState(() => _selectedYear = year);
+                  if (year == null || year == _selectedYear) {
+                    return;
+                  }
+                  setState(() {
+                    _selectedYear = year;
+                  });
                   await _loadTransactions();
                 },
               ),
@@ -316,85 +305,39 @@ class _TransCutiPageState extends State<TransCutiPage> {
     );
   }
 
-  Widget _circleIconButton({
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.15),
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white.withOpacity(0.35)),
-      ),
-      child: IconButton(
-        onPressed: onTap,
-        padding: EdgeInsets.zero,
-        icon: Icon(icon, color: Colors.white, size: 20),
-      ),
-    );
-  }
-
   Widget _buildSummaryCard({
     required String title,
     required String value,
-    required IconData icon,
-    required Color accent,
   }) {
     return Container(
-      constraints: const BoxConstraints(minHeight: 118),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      constraints: const BoxConstraints(minHeight: 100),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: 16,
+      ),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white,
-            Colors.white.withOpacity(0.92),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.7), width: 1),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 16,
-            offset: Offset(0, 6),
-          ),
-        ],
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: kRoyal.withOpacity(0.08),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 18, color: kRoyal),
-          ),
-          const SizedBox(height: 8),
           Text(
             value,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-              color: kInk,
-              letterSpacing: -0.2,
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF252525),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             title,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 12,
-              color: kMuted,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.2,
+              fontSize: 13,
+              color: Color(0xFF252525),
             ),
           ),
         ],
@@ -406,6 +349,7 @@ class _TransCutiPageState extends State<TransCutiPage> {
     final number = value == value.truncateToDouble()
         ? value.toInt().toString()
         : value.toStringAsFixed(1);
+
     return '$number ${value.abs() == 1 ? 'day' : 'days'}';
   }
 
@@ -425,142 +369,108 @@ class _TransCutiPageState extends State<TransCutiPage> {
     );
   }
 
-  // ============================================================
-  // SECTIONS
-  // ============================================================
   Widget _buildBalanceSection() {
-    return _buildSectionCard(
-      child: Column(
-        children: [
-          _buildSectionHeader(
-            title: 'Balance',
-            amount: _formatDays(_balance),
-            expanded: _balanceExpanded,
-            icon: Icons.account_balance_wallet_rounded,
-            onTap: () => setState(() => _balanceExpanded = !_balanceExpanded),
-          ),
-          _buildAnimatedExpansion(
-            expanded: _balanceExpanded,
-            child: Column(
-              children: [
-                _buildDetailRow(
+    return Column(
+      children: [
+        _buildSectionHeader(
+          title: 'Balance',
+          amount: _formatDays(_balance),
+          expanded: _balanceExpanded,
+          onTap: () {
+            setState(() {
+              _balanceExpanded = !_balanceExpanded;
+            });
+          },
+        ),
+        _buildAnimatedExpansion(
+          expanded: _balanceExpanded,
+          child: Column(
+            children: [
+              _buildDetailRow(
                   title: 'Beginning',
                   amount: _formatDays(_balance),
-                  titleColor: const Color(0xFF1B7F4B),
-                ),
-                _buildDetailRow(
+                  titleColor: Colors.green.shade700),
+              _buildDetailRow(
                   title: 'Carry forward',
                   amount: _formatDays(_carryForwardBalance),
-                  titleColor: const Color(0xFF1B7F4B),
-                ),
-                _buildDetailRow(
+                  titleColor: Colors.green.shade700),
+              _buildDetailRow(
                   title: 'Expired',
                   amount: _formatDays(_expiredBalance),
-                  titleColor: const Color(0xFFC0392B),
-                ),
-              ],
-            ),
+                  titleColor: Colors.red.shade600),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Widget _buildTakenSection() {
-    return _buildSectionCard(
-      child: Column(
-        children: [
-          _buildSectionHeader(
-            title: 'Taken',
-            amount: _formatDays(_takenBalance),
-            expanded: _takenExpanded,
-            icon: Icons.event_busy_rounded,
-            onTap: () => setState(() => _takenExpanded = !_takenExpanded),
+    return Column(
+      children: [
+        _buildSectionHeader(
+          title: 'Taken',
+          amount: _formatDays(_takenBalance),
+          expanded: _takenExpanded,
+          onTap: () {
+            setState(() {
+              _takenExpanded = !_takenExpanded;
+            });
+          },
+        ),
+        _buildAnimatedExpansion(
+          expanded: _takenExpanded,
+          child: Column(
+            children: [
+              // Taken from Carry
+              _buildSectionHeader(
+                title: 'Taken from Carry',
+                amount: _formatDays(_takenFromCarryTotal),
+                expanded: _takenCarryExpanded,
+                onTap: () {
+                  setState(() {
+                    _takenCarryExpanded = !_takenCarryExpanded;
+                  });
+                },
+                compact: true,
+              ),
+              _buildAnimatedExpansion(
+                expanded: _takenCarryExpanded,
+                child: _buildTransactionList(
+                  _takenFromCarryTransactions,
+                ),
+              ),
+              // Taken from Balance
+              _buildSectionHeader(
+                title: 'Taken from Balance',
+                amount: _formatDays(_takenFromBalanceTotal),
+                expanded: _takenBalanceExpanded,
+                onTap: () {
+                  setState(() {
+                    _takenBalanceExpanded = !_takenBalanceExpanded;
+                  });
+                },
+                compact: true,
+              ),
+              _buildAnimatedExpansion(
+                expanded: _takenBalanceExpanded,
+                child: _buildTransactionList(
+                  _takenFromBalanceTransactions,
+                ),
+              ),
+              // Taken next year
+              _buildDetailRow(
+                title: 'Taken next year',
+                amount: _formatDays(_nextYearTaken.abs()),
+              ),
+            ],
           ),
-          _buildAnimatedExpansion(
-            expanded: _takenExpanded,
-            child: Column(
-              children: [
-                _buildSectionHeader(
-                  title: 'Taken from Carry',
-                  amount: _formatDays(_takenFromCarryTotal),
-                  expanded: _takenCarryExpanded,
-                  onTap: () => setState(
-                      () => _takenCarryExpanded = !_takenCarryExpanded),
-                  compact: true,
-                ),
-                _buildAnimatedExpansion(
-                  expanded: _takenCarryExpanded,
-                  child: _buildTransactionList(_takenFromCarryTransactions),
-                ),
-                _buildSectionHeader(
-                  title: 'Taken from Balance',
-                  amount: _formatDays(_takenFromBalanceTotal),
-                  expanded: _takenBalanceExpanded,
-                  onTap: () => setState(
-                      () => _takenBalanceExpanded = !_takenBalanceExpanded),
-                  compact: true,
-                ),
-                _buildAnimatedExpansion(
-                  expanded: _takenBalanceExpanded,
-                  child: _buildTransactionList(_takenFromBalanceTransactions),
-                ),
-                _buildDetailRow(
-                  title: 'Taken next year',
-                  amount: _formatDays(_nextYearTaken.abs()),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Widget _buildAdjustmentSection() {
-<<<<<<< HEAD
-    return _buildSectionCard(
-      child: Column(
-        children: [
-          _buildSectionHeader(
-            title: 'Adjustment',
-            amount: _formatDays(_adjustmentBalance),
-            subtitle: '${_adjustments.length} transactions',
-            expanded: _adjustmentExpanded,
-            icon: Icons.tune_rounded,
-            onTap: () =>
-                setState(() => _adjustmentExpanded = !_adjustmentExpanded),
-          ),
-          _buildAnimatedExpansion(
-            expanded: _adjustmentExpanded,
-            child: _buildTransactionList(_adjustments),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // SHARED WIDGETS
-  // ============================================================
-  Widget _buildSectionCard({required Widget child}) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: kIceAlt, width: 1.2),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x140A2A66),
-            blurRadius: 18,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-=======
     return Column(
       children: [
         _buildSectionHeader(
@@ -582,7 +492,6 @@ class _TransCutiPageState extends State<TransCutiPage> {
           ),
         ),
       ],
->>>>>>> 9fdd8fdc1570cdc6e18afd17c9c985551ba3b384
     );
   }
 
@@ -591,7 +500,6 @@ class _TransCutiPageState extends State<TransCutiPage> {
     required String amount,
     required bool expanded,
     required VoidCallback onTap,
-    IconData? icon,
     String? subtitle,
     bool compact = false,
   }) {
@@ -599,50 +507,17 @@ class _TransCutiPageState extends State<TransCutiPage> {
       onTap: onTap,
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: compact ? 14 : 18,
+          horizontal: 20,
+          vertical: compact ? 14 : 20,
         ),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: compact
-                ? [kIce, Colors.white]
-                : [kIceAlt.withOpacity(0.9), Colors.white],
-          ),
+          color: Colors.white,
           border: Border(
-            bottom: BorderSide(color: kIceAlt, width: 1),
+            bottom: BorderSide(color: Colors.grey.shade300),
           ),
         ),
         child: Row(
           children: [
-            if (icon != null) ...[
-              Container(
-                width: compact ? 32 : 40,
-                height: compact ? 32 : 40,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [kRoyal, kSky],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x331E63C8),
-                      blurRadius: 8,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  icon,
-                  color: Colors.white,
-                  size: compact ? 16 : 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
             Expanded(
               flex: 5,
               child: Column(
@@ -651,20 +526,18 @@ class _TransCutiPageState extends State<TransCutiPage> {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: compact ? 14 : 16,
-                      fontWeight: FontWeight.w800,
-                      color: kInk,
-                      letterSpacing: 0.1,
+                      fontSize: compact ? 14 : 17,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF252525),
                     ),
                   ),
                   if (subtitle != null) ...[
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
                       subtitle,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: kMuted,
-                        fontWeight: FontWeight.w500,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
                       ),
                     ),
                   ],
@@ -677,29 +550,20 @@ class _TransCutiPageState extends State<TransCutiPage> {
                 amount,
                 textAlign: TextAlign.end,
                 style: TextStyle(
-                  fontSize: compact ? 14 : 16,
-                  fontWeight: FontWeight.w800,
-                  color: kRoyal,
+                  fontSize: compact ? 14 : 17,
+                  color: const Color(0xFF252525),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 14),
             AnimatedRotation(
               turns: expanded ? 0.5 : 0.0,
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeInOut,
-              child: Container(
-                width: compact ? 26 : 30,
-                height: compact ? 26 : 30,
-                decoration: BoxDecoration(
-                  color: kRoyal.withOpacity(0.08),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: compact ? 20 : 24,
-                  color: kRoyal,
-                ),
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: compact ? 25 : 34,
+                color: const Color(0xFF252525),
               ),
             ),
           ],
@@ -715,40 +579,33 @@ class _TransCutiPageState extends State<TransCutiPage> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 20,
+        vertical: 16,
+      ),
       decoration: BoxDecoration(
-        color: kIce.withOpacity(0.6),
+        color: const Color(0xFFF0FBFD),
         border: Border(
-          bottom: BorderSide(color: kIceAlt, width: 1),
+          bottom: BorderSide(color: Colors.grey.shade300),
         ),
       ),
       child: Row(
         children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: titleColor ?? kBlue,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 10),
           Expanded(
             child: Text(
               title,
               style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: titleColor ?? kInk,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: titleColor ?? const Color(0xFF252525),
               ),
             ),
           ),
           Text(
             amount,
             style: const TextStyle(
-              fontSize: 13.5,
-              color: kInk,
-              fontWeight: FontWeight.w600,
+              fontSize: 14,
+              color: Color(0xFF252525),
             ),
           ),
         ],
@@ -756,46 +613,25 @@ class _TransCutiPageState extends State<TransCutiPage> {
     );
   }
 
-<<<<<<< HEAD
-  Widget _buildTransactionList(List<Map<String, dynamic>> transactions) {
-=======
   Widget _buildTransactionList(
     List<Map<String, dynamic>> transactions, {
     bool isAdjustment = false,
   }) {
->>>>>>> 9fdd8fdc1570cdc6e18afd17c9c985551ba3b384
     if (transactions.isEmpty) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        color: kIce.withOpacity(0.5),
-        child: Row(
-          children: [
-            Icon(Icons.inbox_rounded, size: 18, color: kMuted.withOpacity(0.7)),
-            const SizedBox(width: 8),
-            Text(
-              'Tidak ada transaksi.',
-              style: TextStyle(
-                fontSize: 13,
-                color: kMuted.withOpacity(0.9),
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ],
+        padding: const EdgeInsets.all(18),
+        color: const Color(0xFFF4F7FA),
+        child: Text(
+          'Tidak ada transaksi.',
+          style: TextStyle(
+            fontSize: 13,
+            color: Colors.grey.shade600,
+          ),
         ),
       );
     }
 
-<<<<<<< HEAD
-    return Container(
-      color: kIce.withOpacity(0.35),
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-      child: Column(
-        children: transactions.map(_buildTransactionTile).toList(),
-      ),
-    );
-  }
-=======
     return Column(
       children: transactions.map((item) {
         final date = item['date'];
@@ -805,100 +641,17 @@ class _TransCutiPageState extends State<TransCutiPage> {
             offDataRefId.toLowerCase() != 'null';
         final qty = _number(item['qty']);
         final changeType = item['change_type']?.toString().toLowerCase() ?? '';
->>>>>>> 9fdd8fdc1570cdc6e18afd17c9c985551ba3b384
 
-  Widget _buildTransactionTile(Map<String, dynamic> item) {
-    final date = item['date'];
-    final qty = _number(item['qty']);
-    final changeType = item['change_type']?.toString().toLowerCase() ?? '';
+        final amount = changeType == 'sub'
+            ? '-${_formatDays(qty.abs())}'
+            : changeType == 'add'
+                ? '+${_formatDays(qty.abs())}'
+                : _formatDays(qty);
 
-    final isSub = changeType == 'sub';
-    final isAdd = changeType == 'add';
+        final generatedBy = item['createdbyname']?.toString().trim() ?? '';
+        final expiry = item['expireddate']?.toString().trim() ?? '';
+        final description = item['description']?.toString().trim() ?? '';
 
-<<<<<<< HEAD
-    final amount = isSub
-        ? '-${_formatDays(qty.abs())}'
-        : isAdd
-            ? '+${_formatDays(qty.abs())}'
-            : _formatDays(qty);
-
-    final amountColor = isSub
-        ? const Color(0xFFC0392B)
-        : isAdd
-            ? const Color(0xFF1B7F4B)
-            : kInk;
-
-    final generatedBy = item['createdbyname']?.toString().trim() ?? '';
-    final expiry = item['expireddate']?.toString().trim() ?? '';
-    final description = item['description']?.toString().trim() ?? '';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kIceAlt, width: 1),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F0A2A66),
-            blurRadius: 10,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Accent bar
-            Container(
-              width: 5,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: isSub
-                      ? [const Color(0xFFE74C3C), const Color(0xFFC0392B)]
-                      : isAdd
-                          ? [const Color(0xFF2ECC71), const Color(0xFF1B7F4B)]
-                          : [kSky, kRoyal],
-                ),
-              ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _formatTransactionDate(date),
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: kInk,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: amountColor.withOpacity(0.10),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            amount,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: amountColor,
-=======
         return GestureDetector(
           onTap: isAdjustment
               ? () => _showAdjustmentDetail(item)
@@ -1438,43 +1191,11 @@ class _TransCutiPageState extends State<TransCutiPage> {
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
                               height: 1.4,
->>>>>>> 9fdd8fdc1570cdc6e18afd17c9c985551ba3b384
                             ),
                           ),
                         ),
                       ],
                     ),
-<<<<<<< HEAD
-                    if (generatedBy.isNotEmpty || expiry.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        [
-                          if (generatedBy.isNotEmpty)
-                            'Generated by: $generatedBy',
-                          if (expiry.isNotEmpty)
-                            'Expired: ${_formatTransactionDate(expiry)}',
-                        ].join('  •  '),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: kMuted,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                    if (description.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        description,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: kMuted,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-=======
                   ),
                   const SizedBox(height: 20),
 
@@ -1504,7 +1225,6 @@ class _TransCutiPageState extends State<TransCutiPage> {
                     ),
                   ),
                 ],
->>>>>>> 9fdd8fdc1570cdc6e18afd17c9c985551ba3b384
               ),
             ),
           ],
@@ -1515,27 +1235,43 @@ class _TransCutiPageState extends State<TransCutiPage> {
 
   String _formatTransactionDate(String value) {
     final date = DateTime.tryParse(value);
+
     if (date == null) return value.isEmpty ? '-' : value;
 
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
+
     final day = date.day.toString().padLeft(2, '0');
+
     return '$day ${months[date.month - 1]} ${date.year}';
   }
 
-  // ============================================================
-  // BUILD
-  // ============================================================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kIce,
+      backgroundColor: Colors.white,
       body: Stack(
         children: [
+          // 1. Loading penuh hanya saat pertama kali membuka halaman.
           if (_isLoading && _data.isEmpty)
-            const Center(child: CircularProgressIndicator(color: kRoyal))
+            const Center(
+              child: CircularProgressIndicator(
+                color: kNavy,
+              ),
+            )
+          // 2. Error penuh hanya jika belum ada data yang bisa ditampilkan.
           else if (_error != null && _data.isEmpty)
             Center(
               child: Padding(
@@ -1543,80 +1279,53 @@ class _TransCutiPageState extends State<TransCutiPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFEBEE),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.error_outline,
-                          color: Color(0xFFC0392B), size: 40),
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 40,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Text(
                       _error!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: kInk),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     ElevatedButton.icon(
                       onPressed: _loadTransactions,
                       icon: const Icon(Icons.refresh),
                       label: const Text('Coba Lagi'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: kRoyal,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
                     ),
                   ],
                 ),
               ),
             )
+          // 3. Jika sudah ada data, pertahankan seluruh halaman
           else
             ListView(
               padding: EdgeInsets.zero,
-              physics: const BouncingScrollPhysics(),
               children: [
                 _buildTopPanel(),
-                const SizedBox(height: 16),
+                // Pesan jika pengambilan data tahun baru gagal.
                 if (_error != null)
                   Container(
-                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    width: double.infinity,
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4E5),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFFD8A8)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.info_outline,
-                            color: Color(0xFFB7791F), size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Gagal memperbarui data. Data sebelumnya masih '
-                            'ditampilkan. $_error',
-                            style: const TextStyle(
-                              color: Color(0xFF7B4E0A),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
+                    color: Colors.orange.shade50,
+                    child: Text(
+                      'Gagal memperbarui data. Data sebelumnya '
+                      'masih ditampilkan. $_error',
+                      style: TextStyle(
+                        color: Colors.orange.shade900,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 _buildBalanceSection(),
                 _buildTakenSection(),
                 _buildAdjustmentSection(),
-                const SizedBox(height: 24),
               ],
             ),
+          // 4. Loading kecil ketika mengganti tahun.
           if (_isLoading && _data.isNotEmpty)
             const Positioned(
               top: 0,
@@ -1624,8 +1333,8 @@ class _TransCutiPageState extends State<TransCutiPage> {
               right: 0,
               child: LinearProgressIndicator(
                 minHeight: 3,
-                color: kGold,
-                backgroundColor: Color(0x33FFFFFF),
+                color: Color(0xFF42A5F5),
+                backgroundColor: Color(0xFFE3EAF5),
               ),
             ),
         ],

@@ -9,81 +9,6 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/cupertino.dart';
 
-// ============ DESIGN TOKENS (LUXURY: PUTIH • BIRU • GOLD) ============
-class _AppColors {
-  static const Color royalNavy = Color(0xFF1F5FBF);
-  static const Color royalNavyDark = Color(0xFF0A2351);
-  static const Color surface = Color(0xFFF7F9FD);
-  static const Color card = Colors.white;
-  static const Color textPrimary = Color(0xFF0F1D3A);
-  static const Color textSecondary = Color(0xFF5F6C88);
-  static const Color textMuted = Color(0xFF8A95AD);
-  static const Color success = Color(0xFF2E9E6B);
-  static const Color successLight = Color(0xFFEAF7F1);
-  static const Color error = Color(0xFFE5484D);
-  static const Color warning = Color(0xFF9B7A2A);
-  // ignore: unused_field
-  static const Color warningLight = Color(0xFFFBF5E4);
-  static const Color divider = Color(0xFFE6EBF5);
-
-  // Tipe lembur: sebelum kerja = gold, setelah kerja = biru
-  static const Color orange = Color(0xFFC9A24B);
-  static const Color orangeLight = Color(0xFFFBF5E4);
-  static const Color purple = Color(0xFF1F5FBF);
-  static const Color purpleLight = Color(0xFFEEF3FC);
-
-  // Gold palette
-  static const Color gold = Color(0xFFC9A24B);
-  static const Color goldLight = Color(0xFFF1DDA3);
-  static const Color goldDark = Color(0xFF9B7A2A);
-  static const Color goldSoft = Color(0xFFFBF5E4);
-
-  static const LinearGradient goldGradient = LinearGradient(
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
-    colors: [goldDark, gold, goldLight, gold],
-  );
-
-  static const LinearGradient navyGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [royalNavyDark, Color(0xFF123A82), royalNavy],
-    stops: [0.0, 0.55, 1.0],
-  );
-}
-
-// ============ LUXURY HELPERS ============
-BoxDecoration _luxDecoration({double radius = 18}) {
-  return BoxDecoration(
-    color: _AppColors.card,
-    borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: _AppColors.gold.withOpacity(0.45), width: 1),
-    boxShadow: [
-      BoxShadow(
-        color: _AppColors.royalNavyDark.withOpacity(0.07),
-        blurRadius: 16,
-        offset: const Offset(0, 6),
-      ),
-    ],
-  );
-}
-
-Widget _goldDivider({EdgeInsets? margin}) {
-  return Container(
-    height: 1,
-    margin: margin,
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        colors: [
-          _AppColors.gold.withOpacity(0.0),
-          _AppColors.gold.withOpacity(0.75),
-          _AppColors.gold.withOpacity(0.0),
-        ],
-      ),
-    ),
-  );
-}
-
 // ============ MODEL ============
 class AttendanceData {
   final String id;
@@ -355,7 +280,7 @@ class OvertimeRequest {
 
 // ============ SERVICE ============
 class OvertimeService {
-  static const String baseUrl = 'http://localhost:8000/api';
+  static const String baseUrl = 'https://ams.gmtractors.net:5933/api';
 
   Future<List<AttendanceData>> getAttendanceByEmployeeId(
       String empid, DateTime date) async {
@@ -486,6 +411,31 @@ extension OvertimeTypeExtension on OvertimeType {
         return 'Setelah Jam Kerja';
     }
   }
+}
+
+// ============ DESIGN TOKENS ============
+class _AppColors {
+  static const Color primary = Color(0xFF4F6EF7);
+  static const Color primaryLight = Color(0xFFEEF1FF);
+  static const Color royalNavy = Color(0xFF1E88E5);
+  static const Color royalNavyDark = Color(0xFF0D47A1);
+  static const Color accent = Color(0xFF7C3AED);
+  static const Color surface = Color(0xFFF8F9FF);
+  static const Color card = Colors.white;
+  static const Color textPrimary = Color(0xFF111827);
+  static const Color textSecondary = Color(0xFF6B7280);
+  static const Color textMuted = Color(0xFF9CA3AF);
+  static const Color success = Color(0xFF10B981);
+  static const Color successLight = Color(0xFFECFDF5);
+  static const Color error = Color(0xFFEF4444);
+  static const Color warning = Color(0xFFF59E0B);
+  // ignore: unused_field
+  static const Color warningLight = Color(0xFFFFFBEB);
+  static const Color divider = Color(0xFFE5E7EB);
+  static const Color orange = Color(0xFFF97316);
+  static const Color orangeLight = Color(0xFFFFF7ED);
+  static const Color purple = Color(0xFF8B5CF6);
+  static const Color purpleLight = Color(0xFFF5F3FF);
 }
 
 // ============ MAIN PAGE ============
@@ -625,12 +575,11 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
 
   Widget _buildOvertimeBottomSheet() {
     return Container(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: _AppColors.surface,
-        borderRadius: const BorderRadius.vertical(
+        borderRadius: BorderRadius.vertical(
           top: Radius.circular(28),
         ),
-        border: Border(top: BorderSide(color: _AppColors.gold, width: 2)),
       ),
       child: DraggableScrollableSheet(
           expand: false,
@@ -898,7 +847,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
-              primary: _AppColors.royalNavyDark,
+              primary: _AppColors.primary,
               onPrimary: Colors.white,
               surface: Colors.white,
               onSurface: _AppColors.textPrimary,
@@ -907,18 +856,17 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
               backgroundColor: Colors.white,
               surfaceTintColor: Colors.transparent,
 
-              headerBackgroundColor: _AppColors.royalNavyDark,
+              headerBackgroundColor: _AppColors.primary,
               headerForegroundColor: Colors.white,
 
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
-                side: BorderSide(color: _AppColors.gold.withOpacity(0.6)),
               ),
-              // Selected date → lingkaran navy
+              // Selected date → lingkaran biru
               dayBackgroundColor: WidgetStateProperty.resolveWith<Color?>(
                 (states) {
                   if (states.contains(WidgetState.selected)) {
-                    return _AppColors.royalNavyDark;
+                    return _AppColors.primary;
                   }
                   return Colors.transparent;
                 },
@@ -947,11 +895,11 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                   return null;
                 },
               ),
-              // Hari ini diberi border gold tipis
+              // Hari ini tidak mempunyai border khusus
               todayBackgroundColor: WidgetStateProperty.resolveWith<Color?>(
                 (states) {
                   if (states.contains(WidgetState.selected)) {
-                    return _AppColors.royalNavyDark;
+                    return _AppColors.primary;
                   }
                   return Colors.transparent;
                 },
@@ -964,7 +912,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                   return _AppColors.textPrimary;
                 },
               ),
-              todayBorder: BorderSide(color: _AppColors.gold, width: 1.2),
+              todayBorder: BorderSide.none,
               cancelButtonStyle: TextButton.styleFrom(
                 foregroundColor: _AppColors.textSecondary,
                 textStyle: const TextStyle(
@@ -973,7 +921,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
               ),
 
               confirmButtonStyle: TextButton.styleFrom(
-                foregroundColor: _AppColors.goldDark,
+                foregroundColor: _AppColors.primary,
                 textStyle: const TextStyle(
                   fontWeight: FontWeight.w700,
                 ),
@@ -1212,7 +1160,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
         content: Row(
           children: [
             Icon(isError ? Icons.error_outline : Icons.check_circle_outline,
-                color: isError ? Colors.white : _AppColors.goldLight, size: 18),
+                color: Colors.white, size: 18),
             const SizedBox(width: 10),
             Expanded(
                 child: Text(message,
@@ -1220,14 +1168,10 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                         fontWeight: FontWeight.w500, fontSize: 13))),
           ],
         ),
-        backgroundColor: isError ? _AppColors.error : _AppColors.royalNavyDark,
+        backgroundColor: isError ? _AppColors.error : _AppColors.success,
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-              color: isError ? Colors.transparent : _AppColors.gold, width: 1),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         elevation: 4,
       ),
     );
@@ -1242,12 +1186,12 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       return Scaffold(
         backgroundColor: _AppColors.surface,
         body: const Center(
-            child: CircularProgressIndicator(color: _AppColors.gold)),
+            child: CircularProgressIndicator(color: _AppColors.primary)),
       );
     }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light
+      value: SystemUiOverlayStyle.dark
           .copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
         backgroundColor: _AppColors.surface,
@@ -1258,19 +1202,23 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
               color: Colors.white,
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
+              letterSpacing: 0.2,
             ),
           ),
           centerTitle: true,
           iconTheme: const IconThemeData(
-            color: _AppColors.goldLight,
+            color: Colors.white,
           ),
           foregroundColor: Colors.white,
           flexibleSpace: Container(
-            decoration: BoxDecoration(
-              gradient: _AppColors.navyGradient,
-              border: Border(
-                bottom: BorderSide(color: _AppColors.gold, width: 2),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  _AppColors.royalNavyDark,
+                  _AppColors.royalNavy,
+                ],
               ),
             ),
           ),
@@ -1281,7 +1229,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
               onPressed: _openOvertimeForm,
               icon: const Icon(
                 Icons.add_rounded,
-                color: _AppColors.goldLight,
+                color: Colors.white,
               ),
               tooltip: 'Ajukan Lembur',
             ),
@@ -1315,16 +1263,30 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                12,
+                10,
                 16,
                 8,
               ),
               child: Container(
-                height: 58,
+                height: 54,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
+                  horizontal: 6,
                 ),
-                decoration: _luxDecoration(radius: 20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: _AppColors.divider,
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _AppColors.royalNavyDark.withOpacity(0.10),
+                      blurRadius: 18,
+                      offset: const Offset(0, 7),
+                    ),
+                  ],
+                ),
                 child: Row(
                   children: [
                     // Previous month
@@ -1337,14 +1299,12 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: _AppColors.goldSoft,
+                            color: _AppColors.royalNavy.withOpacity(0.08),
                             borderRadius: BorderRadius.circular(15),
-                            border: Border.all(
-                                color: _AppColors.gold.withOpacity(0.6)),
                           ),
                           child: const Icon(
                             Icons.chevron_left_rounded,
-                            color: _AppColors.goldDark,
+                            color: _AppColors.royalNavyDark,
                             size: 24,
                           ),
                         ),
@@ -1365,10 +1325,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                             ),
                           )} $_selectedYear',
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: _AppColors.royalNavyDark,
-                            letterSpacing: 0.3,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: _AppColors.textPrimary,
                           ),
                         ),
                       ),
@@ -1384,14 +1343,12 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: _AppColors.goldSoft,
+                            color: _AppColors.royalNavy.withOpacity(0.08),
                             borderRadius: BorderRadius.circular(15),
-                            border: Border.all(
-                                color: _AppColors.gold.withOpacity(0.6)),
                           ),
                           child: const Icon(
                             Icons.chevron_right_rounded,
-                            color: _AppColors.goldDark,
+                            color: _AppColors.royalNavyDark,
                             size: 24,
                           ),
                         ),
@@ -1403,8 +1360,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
             ),
             Expanded(
               child: _isLoadingHistory
-                  ? const Center(
-                      child: CircularProgressIndicator(color: _AppColors.gold))
+                  ? const Center(child: CircularProgressIndicator())
                   : _historyList.isEmpty
                       ? Center(
                           child: Column(
@@ -1689,24 +1645,19 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     );
   }
 
-  Widget _buildInfoRow(IconData icon, String label, String value) {
+  Widget _buildInfoRow(String label, String value) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 15, color: _AppColors.goldDark),
-        const SizedBox(width: 8),
         SizedBox(
-          width: 82,
+          width: 90,
           child: Text(label,
-              style: const TextStyle(
-                  fontSize: 12, color: _AppColors.textSecondary)),
+              style: TextStyle(fontSize: 12, color: _AppColors.textSecondary)),
         ),
         Expanded(
           child: Text(value,
-              style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: _AppColors.textPrimary)),
+              style:
+                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
         ),
       ],
     );
@@ -1716,19 +1667,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: const [
-            Icon(CupertinoIcons.checkmark_shield_fill,
-                size: 15, color: _AppColors.royalNavy),
-            SizedBox(width: 6),
-            Text('Approval Status',
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: _AppColors.royalNavyDark)),
-          ],
-        ),
-        const SizedBox(height: 10),
+        const Text('Approval Status',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
         if (item.namaApp1 != null)
           _buildApprovalRow(
               'Approval 1', item.namaApp1!, item.approve1, item.approve1time),
@@ -1770,59 +1711,25 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       statusText = '✓ Disetujui ${_formatDateTime(time)}';
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _AppColors.gold.withOpacity(0.3)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                gradient: approved ? _AppColors.navyGradient : null,
-                color: approved ? null : Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: _AppColors.gold, width: 1.3),
-              ),
-              alignment: Alignment.center,
-              child: approved
-                  ? const Icon(Icons.check_rounded,
-                      size: 16, color: _AppColors.goldLight)
-                  : Text(
-                      level.replaceAll(RegExp(r'[^0-9]'), ''),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: _AppColors.royalNavyDark,
-                      ),
-                    ),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          SizedBox(
+              width: 70,
+              child: Text('$level:', style: const TextStyle(fontSize: 11))),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(nama,
+                    style: const TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.w500)),
+                Text(statusText,
+                    style: TextStyle(fontSize: 10, color: statusColor)),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('$level • $nama',
-                      style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: _AppColors.textPrimary)),
-                  const SizedBox(height: 2),
-                  Text(statusText,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: statusColor)),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1841,42 +1748,41 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionLabel('BUKTI LEMBUR (MAKS 3 GAMBAR)'),
+        const SizedBox(height: 8),
         Container(
-          decoration: _luxDecoration(radius: 18),
+          decoration: BoxDecoration(
+            color: _AppColors.card,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2)),
+            ],
+          ),
           child: Column(
             children: [
               if (_selectedFiles.length < MAX_FILES)
                 GestureDetector(
                   onTap: _pickImage,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 22),
+                    padding: const EdgeInsets.symmetric(vertical: 20),
                     decoration: BoxDecoration(
                       border: Border(
                           bottom: _selectedFiles.isNotEmpty
-                              ? BorderSide(
-                                  color: _AppColors.gold.withOpacity(0.4))
+                              ? BorderSide(color: _AppColors.divider)
                               : BorderSide.none),
                     ),
                     child: Column(
                       children: [
-                        Container(
-                          width: 54,
-                          height: 54,
-                          decoration: BoxDecoration(
-                            color: _AppColors.goldSoft,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                                color: _AppColors.gold.withOpacity(0.7)),
-                          ),
-                          child: const Icon(Icons.cloud_upload_rounded,
-                              size: 28, color: _AppColors.goldDark),
-                        ),
+                        Icon(Icons.cloud_upload_rounded,
+                            size: 40, color: _AppColors.primary),
                         const SizedBox(height: 8),
-                        const Text('Upload Gambar',
+                        Text('Upload Gambar',
                             style: TextStyle(
                                 fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: _AppColors.royalNavyDark)),
+                                fontWeight: FontWeight.w600,
+                                color: _AppColors.primary)),
                         const SizedBox(height: 4),
                         Text('Format JPG/JPEG | Maks 3 gambar',
                             style: TextStyle(
@@ -1892,8 +1798,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                       child: SizedBox(
                           height: 24,
                           width: 24,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: _AppColors.gold))),
+                          child: CircularProgressIndicator(strokeWidth: 2))),
                 ),
               if (_selectedFiles.isNotEmpty)
                 ..._selectedFiles.asMap().entries.map((entry) {
@@ -1918,14 +1823,13 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                       child: Row(
                         children: [
                           Container(
-                            width: 42,
-                            height: 42,
+                            width: 40,
+                            height: 40,
                             decoration: BoxDecoration(
-                                gradient: _AppColors.navyGradient,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: _AppColors.gold)),
+                                color: _AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(8)),
                             child: const Icon(Icons.image_outlined,
-                                size: 20, color: _AppColors.goldLight),
+                                size: 20, color: _AppColors.primary),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -1935,8 +1839,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                                 Text('Gambar ${index + 1}',
                                     style: const TextStyle(
                                         fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: _AppColors.royalNavyDark)),
+                                        fontWeight: FontWeight.w500)),
                                 Text(file['fileName']!,
                                     style: TextStyle(
                                         fontSize: 11,
@@ -1947,8 +1850,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                           ),
                           IconButton(
                             onPressed: () => _removeFile(index),
-                            icon: const Icon(Icons.close_rounded,
-                                size: 20, color: _AppColors.goldDark),
+                            icon: Icon(Icons.close_rounded,
+                                size: 20, color: _AppColors.textMuted),
                           ),
                         ],
                       ),
@@ -1965,27 +1868,12 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
   Widget _buildSectionLabel(String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 3,
-            height: 13,
-            decoration: BoxDecoration(
-              color: _AppColors.gold,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Text(text,
-                style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: _AppColors.royalNavyDark,
-                    letterSpacing: 0.8)),
-          ),
-        ],
-      ),
+      child: Text(text,
+          style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: _AppColors.textSecondary,
+              letterSpacing: 0.8)),
     );
   }
 
@@ -2002,18 +1890,26 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
           ),
           child: Container(
             padding: const EdgeInsets.all(16),
-            decoration: _luxDecoration(radius: 18),
+            decoration: BoxDecoration(
+              color: _AppColors.card,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 2))
+              ],
+            ),
             child: Row(
               children: [
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 46,
+                  height: 46,
                   decoration: BoxDecoration(
-                      gradient: _AppColors.navyGradient,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: _AppColors.gold, width: 1.2)),
+                      color: _AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12)),
                   child: const Icon(Icons.calendar_month_rounded,
-                      color: _AppColors.goldLight, size: 22),
+                      color: _AppColors.primary, size: 22),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -2023,9 +1919,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                       Text(
                         DateFormat('EEEE,', 'id_ID').format(_selectedDate),
                         style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: _AppColors.textSecondary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: _AppColors.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -2033,9 +1929,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                         DateFormat('d MMMM yyyy', 'id_ID')
                             .format(_selectedDate),
                         style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: _AppColors.royalNavyDark,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: _AppColors.textPrimary,
                         ),
                       ),
                     ],
@@ -2043,17 +1939,15 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                 ),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                      color: _AppColors.goldSoft,
-                      borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: _AppColors.gold.withOpacity(0.7))),
+                      color: _AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(20)),
                   child: const Text('Ubah',
                       style: TextStyle(
                           fontSize: 12,
-                          color: _AppColors.goldDark,
-                          fontWeight: FontWeight.w800)),
+                          color: _AppColors.primary,
+                          fontWeight: FontWeight.w600)),
                 ),
               ],
             ),
@@ -2067,13 +1961,16 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     if (_isLoadingAttendance) {
       return Container(
         padding: const EdgeInsets.all(24),
-        decoration: _luxDecoration(radius: 18),
+        decoration: BoxDecoration(
+          color: _AppColors.card,
+          borderRadius: BorderRadius.circular(16),
+        ),
         child: const Center(
           child: SizedBox(
             height: 28,
             width: 28,
             child: CircularProgressIndicator(
-              color: _AppColors.gold,
+              color: _AppColors.primary,
               strokeWidth: 2.5,
             ),
           ),
@@ -2098,144 +1995,148 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       children: [
         _buildSectionLabel('STATUS ABSENSI'),
         Container(
-          decoration: _luxDecoration(radius: 20),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(19),
-            child: Column(
-              children: [
-                // =========================================================
-                // STATUS HEADER
-                // =========================================================
-                Container(
-                  width: double.infinity,
+          decoration: BoxDecoration(
+            color: _AppColors.card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isComplete
+                  ? _AppColors.success.withOpacity(0.15)
+                  : _AppColors.divider,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              // =========================================================
+              // STATUS HEADER
+              // =========================================================
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  14,
+                ),
+                decoration: BoxDecoration(
+                  color:
+                      isComplete ? _AppColors.successLight : _AppColors.surface,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(18),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: _AppColors.textMuted.withOpacity(0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        CupertinoIcons.exclamationmark_circle_fill,
+                        size: 18,
+                        color: _AppColors.royalNavyDark,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'ABSENSI HARI INI',
+                            style: TextStyle(
+                              color: _AppColors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isComplete
+                                ? 'Anda dapat mengajukan lembur'
+                                : 'Pastikan anda memenuhi absensi hari ini',
+                            style: TextStyle(
+                              color: _AppColors.textMuted,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // =========================================================
+              // CLOCK IN / CLOCK OUT
+              // =========================================================
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildAttendanceTimeBox(
+                        label: 'Clock In',
+                        time: checkInTime,
+                        hasData: hasCheckIn,
+                        icon: Icons.login_rounded,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildAttendanceTimeBox(
+                        label: 'Clock Out',
+                        time: checkOutTime,
+                        hasData: hasCheckOut,
+                        icon: Icons.logout_rounded,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // =========================================================
+              // SHIFT
+              // =========================================================
+              if (_selectedAttendance != null)
+                Padding(
                   padding: const EdgeInsets.fromLTRB(
                     16,
-                    14,
+                    0,
                     16,
-                    14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isComplete
-                        ? _AppColors.successLight
-                        : _AppColors.goldSoft,
-                    border: Border(
-                      bottom:
-                          BorderSide(color: _AppColors.gold.withOpacity(0.4)),
-                    ),
+                    16,
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                              color: _AppColors.gold.withOpacity(0.7)),
-                        ),
-                        child: Icon(
-                          isComplete
-                              ? CupertinoIcons.checkmark_alt_circle_fill
-                              : CupertinoIcons.exclamationmark_circle_fill,
-                          size: 19,
-                          color: isComplete
-                              ? _AppColors.success
-                              : _AppColors.goldDark,
+                      Expanded(
+                        child: _buildScheduleChip(
+                          'Shift',
+                          _selectedAttendance!.shift.isNotEmpty
+                              ? _selectedAttendance!.shift
+                              : '-',
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'ABSENSI HARI INI',
-                              style: TextStyle(
-                                color: _AppColors.royalNavyDark,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isComplete
-                                  ? 'Anda dapat mengajukan lembur'
-                                  : 'Pastikan anda memenuhi absensi hari ini',
-                              style: const TextStyle(
-                                color: _AppColors.textSecondary,
-                                fontSize: 10.5,
-                              ),
-                            ),
-                          ],
+                        child: _buildScheduleChip(
+                          'Jam Kerja',
+                          '${_formatTime(_selectedAttendance!.schedulein)} - '
+                              '${_formatTime(_selectedAttendance!.scheduleout)}',
                         ),
                       ),
                     ],
                   ),
                 ),
-
-                // =========================================================
-                // CLOCK IN / CLOCK OUT
-                // =========================================================
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildAttendanceTimeBox(
-                          label: 'Clock In',
-                          time: checkInTime,
-                          hasData: hasCheckIn,
-                          icon: Icons.login_rounded,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildAttendanceTimeBox(
-                          label: 'Clock Out',
-                          time: checkOutTime,
-                          hasData: hasCheckOut,
-                          icon: Icons.logout_rounded,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // =========================================================
-                // SHIFT
-                // =========================================================
-                if (_selectedAttendance != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      0,
-                      16,
-                      16,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _buildScheduleChip(
-                            'Shift',
-                            _selectedAttendance!.shift.isNotEmpty
-                                ? _selectedAttendance!.shift
-                                : '-',
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildScheduleChip(
-                            'Jam Kerja',
-                            '${_formatTime(_selectedAttendance!.schedulein)} - '
-                                '${_formatTime(_selectedAttendance!.scheduleout)}',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
         ),
       ],
@@ -2256,9 +2157,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     final Color backgroundColor =
         hasData ? _AppColors.successLight : _AppColors.surface;
 
-    final Color borderColor = hasData
-        ? _AppColors.success.withOpacity(0.25)
-        : _AppColors.gold.withOpacity(0.35);
+    final Color borderColor =
+        hasData ? _AppColors.success.withOpacity(0.18) : _AppColors.divider;
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -2278,9 +2178,10 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: hasData
+                  ? activeColor.withOpacity(0.12)
+                  : inactiveColor.withOpacity(0.10),
               shape: BoxShape.circle,
-              border: Border.all(color: _AppColors.gold.withOpacity(0.6)),
             ),
             child: Icon(
               icon,
@@ -2305,7 +2206,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                 Text(
                   time,
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: 16,
                     color: textColor,
                     fontWeight: FontWeight.w800,
                   ),
@@ -2320,28 +2221,25 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
 
   Widget _buildScheduleChip(String label, String time) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-          color: _AppColors.goldSoft,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: _AppColors.gold.withOpacity(0.5))),
+          color: _AppColors.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _AppColors.divider)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(label,
               style: const TextStyle(
                   fontSize: 11,
-                  color: _AppColors.goldDark,
-                  fontWeight: FontWeight.w600)),
+                  color: _AppColors.textSecondary,
+                  fontWeight: FontWeight.w500)),
           const SizedBox(width: 6),
-          Flexible(
-            child: Text(time,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 12,
-                    color: _AppColors.royalNavyDark,
-                    fontWeight: FontWeight.w800)),
-          ),
+          Text(time,
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: _AppColors.textPrimary,
+                  fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -2424,7 +2322,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     required bool enabled,
   }) {
     return Opacity(
-      opacity: enabled ? 1.0 : 0.45,
+      opacity: enabled ? 1.0 : 0.38,
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         behavior: HitTestBehavior.opaque,
@@ -2432,19 +2330,19 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: isSelected ? color.withOpacity(0.07) : _AppColors.card,
-            borderRadius: BorderRadius.circular(18),
+            color: isSelected ? color.withOpacity(0.08) : _AppColors.card,
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isSelected ? color : _AppColors.gold.withOpacity(0.35),
+              color: isSelected ? color : _AppColors.divider,
               width: isSelected ? 2 : 1,
             ),
             boxShadow: [
               BoxShadow(
                 color: isSelected
-                    ? color.withOpacity(0.18)
-                    : _AppColors.royalNavyDark.withOpacity(0.05),
-                blurRadius: isSelected ? 14 : 8,
-                offset: const Offset(0, 3),
+                    ? color.withOpacity(0.15)
+                    : Colors.black.withOpacity(0.04),
+                blurRadius: isSelected ? 12 : 6,
+                offset: const Offset(0, 2),
               ),
             ],
           ),
@@ -2455,18 +2353,19 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    width: 42,
-                    height: 42,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       color: isSelected ? color.withOpacity(0.15) : bgColor,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: color.withOpacity(0.35)),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Center(
-                      child: Icon(
-                        icon,
-                        size: 20,
-                        color: color,
+                      child: Center(
+                        child: Icon(
+                          icon,
+                          size: 20,
+                          color: isSelected ? color : _AppColors.textSecondary,
+                        ),
                       ),
                     ),
                   ),
@@ -2491,8 +2390,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                 title,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: isSelected ? color : _AppColors.royalNavyDark,
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? color : _AppColors.textPrimary,
                 ),
               ),
               const SizedBox(height: 3),
@@ -2511,15 +2410,15 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                     const Icon(
                       Icons.lock_outline_rounded,
                       size: 13,
-                      color: _AppColors.goldDark,
+                      color: _AppColors.textMuted,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       'Lengkapi absensi',
                       style: TextStyle(
-                        fontSize: 9.5,
-                        color: _AppColors.goldDark,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 9,
+                        color: _AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -2540,8 +2439,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     required TextEditingController breakMinuteController,
   }) {
     final bool isBefore = type == OvertimeType.beforeWork;
-    final Color accentColor =
-        isBefore ? _AppColors.goldDark : _AppColors.purple;
+    final Color accentColor = isBefore ? _AppColors.orange : _AppColors.purple;
     final Color accentBg =
         isBefore ? _AppColors.orangeLight : _AppColors.purpleLight;
     return Column(
@@ -2549,77 +2447,57 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       children: [
         _buildSectionLabel('DURASI LEMBUR'),
         Container(
-          decoration: _luxDecoration(radius: 18),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(17),
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                  decoration: BoxDecoration(
+          decoration: BoxDecoration(
+              color: _AppColors.card, borderRadius: BorderRadius.circular(16)),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                decoration: BoxDecoration(
                     color: accentBg,
-                    border: Border(
-                      bottom:
-                          BorderSide(color: _AppColors.gold.withOpacity(0.4)),
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(16))),
+                child: Row(
+                  children: [
+                    Text(isBefore ? '⏰' : '🌙',
+                        style: const TextStyle(fontSize: 18)),
+                    const SizedBox(width: 10),
+                    Text(
+                        isBefore
+                            ? 'Lembur Sebelum Jam Kerja'
+                            : 'Lembur Setelah Jam Kerja',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: accentColor)),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    _buildDurationRow(
+                      label: 'Lembur',
+                      icon: Icons.timer_outlined,
+                      hourController: durationHourController,
+                      minuteController: durationMinuteController,
+                      accentColor: accentColor,
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border:
-                              Border.all(color: accentColor.withOpacity(0.5)),
-                        ),
-                        child: Icon(
-                          isBefore
-                              ? CupertinoIcons.sunrise_fill
-                              : CupertinoIcons.moon_fill,
-                          size: 16,
-                          color: accentColor,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                          isBefore
-                              ? 'Lembur Sebelum Jam Kerja'
-                              : 'Lembur Setelah Jam Kerja',
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: accentColor)),
-                    ],
-                  ),
+                    const SizedBox(height: 16),
+                    Divider(height: 1, color: _AppColors.divider),
+                    const SizedBox(height: 16),
+                    _buildDurationRow(
+                      label: 'Istirahat',
+                      icon: Icons.coffee_outlined,
+                      hourController: breakHourController,
+                      minuteController: breakMinuteController,
+                      accentColor: accentColor,
+                    ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      _buildDurationRow(
-                        label: 'Lembur',
-                        icon: Icons.timer_outlined,
-                        hourController: durationHourController,
-                        minuteController: durationMinuteController,
-                        accentColor: accentColor,
-                      ),
-                      const SizedBox(height: 16),
-                      _goldDivider(),
-                      const SizedBox(height: 16),
-                      _buildDurationRow(
-                        label: 'Istirahat',
-                        icon: Icons.coffee_outlined,
-                        hourController: breakHourController,
-                        minuteController: breakMinuteController,
-                        accentColor: accentColor,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],
@@ -2642,8 +2520,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
             child: Text(label,
                 style: const TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: _AppColors.royalNavyDark))),
+                    fontWeight: FontWeight.w600,
+                    color: _AppColors.textPrimary))),
         Expanded(
             child: _buildTimeInput(
                 controller: hourController,
@@ -2678,7 +2556,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       style: const TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w700,
-          color: _AppColors.royalNavyDark),
+          color: _AppColors.textPrimary),
       decoration: InputDecoration(
         hintText: '0',
         hintStyle: const TextStyle(
@@ -2691,19 +2569,19 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
             color: _AppColors.textSecondary,
             fontWeight: FontWeight.w500),
         border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: _AppColors.gold.withOpacity(0.4))),
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: _AppColors.divider)),
         enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: _AppColors.gold.withOpacity(0.4))),
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: _AppColors.divider)),
         focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: accentColor, width: 1.6)),
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: accentColor, width: 1.5)),
         errorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             borderSide: const BorderSide(color: _AppColors.error, width: 1.5)),
         focusedErrorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             borderSide: const BorderSide(color: _AppColors.error, width: 1.5)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         filled: true,
@@ -2726,7 +2604,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       children: [
         _buildSectionLabel('ALASAN LEMBUR'),
         Container(
-          decoration: _luxDecoration(radius: 18),
+          decoration: BoxDecoration(
+              color: _AppColors.card, borderRadius: BorderRadius.circular(16)),
           child: TextFormField(
             maxLines: 3,
             style: const TextStyle(fontSize: 14, color: _AppColors.textPrimary),
@@ -2734,27 +2613,27 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
               hintText: 'Jelaskan alasan lembur Anda...',
               hintStyle:
                   const TextStyle(color: _AppColors.textMuted, fontSize: 14),
-              prefixIcon: const Padding(
-                padding: EdgeInsets.fromLTRB(14, 14, 0, 0),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 0, 0),
                 child: Icon(Icons.edit_note_rounded,
-                    color: _AppColors.goldDark, size: 22),
+                    color: _AppColors.textMuted, size: 22),
               ),
               border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none),
               enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none),
               focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   borderSide:
-                      const BorderSide(color: _AppColors.gold, width: 1.6)),
+                      const BorderSide(color: _AppColors.primary, width: 1.5)),
               errorBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   borderSide:
                       const BorderSide(color: _AppColors.error, width: 1.5)),
               focusedErrorBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   borderSide:
                       const BorderSide(color: _AppColors.error, width: 1.5)),
               contentPadding:
@@ -2778,7 +2657,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       children: [
         _buildSectionLabel('CATATAN (OPSIONAL)'),
         Container(
-          decoration: _luxDecoration(radius: 18),
+          decoration: BoxDecoration(
+              color: _AppColors.card, borderRadius: BorderRadius.circular(16)),
           child: TextFormField(
             controller: _noteController,
             maxLines: 2,
@@ -2787,21 +2667,21 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
               hintText: 'Tambahkan catatan jika diperlukan...',
               hintStyle:
                   const TextStyle(color: _AppColors.textMuted, fontSize: 14),
-              prefixIcon: const Padding(
-                padding: EdgeInsets.fromLTRB(14, 14, 0, 0),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 0, 0),
                 child: Icon(Icons.sticky_note_2_outlined,
-                    color: _AppColors.goldDark, size: 20),
+                    color: _AppColors.textMuted, size: 20),
               ),
               border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none),
               enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none),
               focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   borderSide:
-                      const BorderSide(color: _AppColors.gold, width: 1.6)),
+                      const BorderSide(color: _AppColors.primary, width: 1.5)),
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               filled: true,
@@ -2825,15 +2705,18 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       width: double.infinity,
       height: 54,
       decoration: BoxDecoration(
-        gradient: canSubmit ? _AppColors.navyGradient : null,
+        gradient: canSubmit
+            ? const LinearGradient(
+                colors: [_AppColors.primary, _AppColors.accent],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight)
+            : null,
         color: canSubmit ? null : _AppColors.divider,
         borderRadius: BorderRadius.circular(16),
-        border:
-            Border.all(color: canSubmit ? _AppColors.gold : _AppColors.divider),
         boxShadow: canSubmit
             ? [
                 BoxShadow(
-                    color: _AppColors.royalNavyDark.withOpacity(0.3),
+                    color: _AppColors.primary.withOpacity(0.35),
                     blurRadius: 16,
                     offset: const Offset(0, 6))
               ]
@@ -2850,14 +2733,13 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                     height: 22,
                     width: 22,
                     child: CircularProgressIndicator(
-                        color: _AppColors.goldLight, strokeWidth: 2.5))
+                        color: Colors.white, strokeWidth: 2.5))
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.send_rounded,
-                          color: canSubmit
-                              ? _AppColors.goldLight
-                              : _AppColors.textMuted,
+                          color:
+                              canSubmit ? Colors.white : _AppColors.textMuted,
                           size: 18),
                       const SizedBox(width: 10),
                       Text('Ajukan Lembur',
@@ -2867,7 +2749,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                                   : _AppColors.textMuted,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              letterSpacing: 0.4)),
+                              letterSpacing: 0.2)),
                     ],
                   ),
           ),

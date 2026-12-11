@@ -23,32 +23,12 @@ class _TimeOffPageState extends State<TimeOffPage> {
   // CONSTANTS
   // ============================================================
 
-  static const String baseUrl = 'http://localhost:8000/api';
+  static const String baseUrl = 'https://ams.gmtractors.net:5933/api';
 
-  // Palet LUXURY: putih • biru • gold
-  static const Color kNavy = Color(0xFF0A2351);
-  static const Color kRoyal = Color(0xFF1F5FBF);
-  static const Color kBackground = Color(0xFFF7F9FD);
+  static const Color kNavy = Color(0xFF0D47A1);
+  static const Color kBackground = Color(0xFFF6F8FC);
   static const Color kFieldBg = Color(0xFFF8FAFD);
-  static const Color kTextPrimary = Color(0xFF0F1D3A);
-
-  static const Color kGold = Color(0xFFC9A24B);
-  static const Color kGoldLight = Color(0xFFF1DDA3);
-  static const Color kGoldDark = Color(0xFF9B7A2A);
-  static const Color kGoldSoft = Color(0xFFFBF5E4);
-
-  static const LinearGradient kGoldGradient = LinearGradient(
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
-    colors: [kGoldDark, kGold, kGoldLight, kGold],
-  );
-
-  static const LinearGradient kNavyGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [kNavy, Color(0xFF123A82), kRoyal],
-    stops: [0.0, 0.55, 1.0],
-  );
+  static const Color kTextPrimary = Color(0xFF252525);
 
   static const List<String> _months = [
     'January',
@@ -131,8 +111,8 @@ class _TimeOffPageState extends State<TimeOffPage> {
   bool _isLoadingTimeOffTypes = false;
   String? _timeOffTypeError;
 
-  /// ✅ Single date — bukan range lagi
-  DateTime? _selectedDate;
+  DateTime? _requestStartDate;
+  DateTime? _requestEndDate;
 
   final TextEditingController _reasonController = TextEditingController();
 
@@ -140,10 +120,6 @@ class _TimeOffPageState extends State<TimeOffPage> {
       List<PlatformFile?>.filled(3, null);
 
   bool _isSubmittingTimeOff = false;
-
-  /// Guard tambahan di level instance — mencegah dobel submit walaupun
-  /// setState belum sempat render tombol disabled.
-  bool _submitInFlight = false;
 
   // ============================================================
   // LIFECYCLE
@@ -173,6 +149,8 @@ class _TimeOffPageState extends State<TimeOffPage> {
   // PARSING HELPERS
   // ============================================================
 
+  /// Parse `data` menjadi List<Map>. Mendukung List, Map tunggal,
+  /// Map nested (`data`/`items`), dan menyaring item kosong.
   List<Map<String, dynamic>> _parseDataList(dynamic raw) {
     if (raw == null) return [];
 
@@ -199,57 +177,19 @@ class _TimeOffPageState extends State<TimeOffPage> {
       }
     }
 
+    // Buang Map kosong
     result = result.where((e) => e.isNotEmpty).toList();
-
     // ✅ Filter: hanya pertahankan item yang punya info untuk ditampilkan
     result = result.where((item) {
-      final name =
-          (item['timeoffname'] ?? item['timeoff_name'] ?? '').toString().trim();
-      final start =
-          (item['date_start'] ?? item['datestart'] ?? '').toString().trim();
-      final end = (item['date_end'] ?? item['dateend'] ?? '').toString().trim();
+      final name = (item['timeoffname'] ?? '').toString().trim();
+      final start = item['date_start']?.toString().trim() ?? '';
+      final end = item['date_end']?.toString().trim() ?? '';
 
       final hasName = name.isNotEmpty && name != '-' && name != '--';
       final hasDate = (start.isNotEmpty && start != '-' && start != '--') ||
           (end.isNotEmpty && end != '-' && end != '--');
 
       return hasName || hasDate;
-    }).toList();
-
-    // ✅ DEDUPLIKASI — buang item dengan identitas yang sama.
-    // Pakai beberapa kunci berurutan supaya tetap jalan walaupun API
-    // mengirim id dengan nama berbeda (id / timeoff_id / dsb).
-    final seen = <String>{};
-    result = result.where((item) {
-      final id =
-          (item['id'] ?? item['timeoff_id'] ?? item['timeoffdata_id'] ?? '')
-              .toString()
-              .trim();
-
-      String key;
-
-      if (id.isNotEmpty) {
-        key = 'id::$id';
-      } else {
-        // Fallback: kombinasi field yang paling unik
-        final name =
-            (item['timeoffname'] ?? item['timeoff_name'] ?? '').toString();
-        final start =
-            (item['date_start'] ?? item['datestart'] ?? '').toString();
-        final end = (item['date_end'] ?? item['dateend'] ?? '').toString();
-        final reason = (item['reason'] ?? '').toString();
-        final created = (item['created_date'] ??
-                item['createddate'] ??
-                item['createddate'] ??
-                '')
-            .toString();
-
-        key = 'fb::$name|$start|$end|$reason|$created';
-      }
-
-      if (seen.contains(key)) return false;
-      seen.add(key);
-      return true;
     }).toList();
 
     return result;
@@ -477,42 +417,29 @@ class _TimeOffPageState extends State<TimeOffPage> {
   // API — SUBMIT TIME-OFF
   // ============================================================
 
-  /// Dipanggil dari tombol. Guard ganda:
-  /// 1. `_submitInFlight` (instance flag) — mencegah dobel tap sebelum render.
-  /// 2. `_isSubmittingTimeOff` — untuk state UI.
   Future<void> _submitTimeOff(StateSetter setSheetState) async {
-    if (_submitInFlight) return;
-
-    // ✅ Set flag SEBELUM validasi — kalau tidak valid tetap reset.
-    _submitInFlight = true;
-    setSheetState(() => _isSubmittingTimeOff = true);
-
-    if (!_validateForm()) {
-      _submitInFlight = false;
-      setSheetState(() => _isSubmittingTimeOff = false);
-      return;
-    }
+    if (!_validateForm()) return;
 
     final now = DateTime.now();
-    final selectedDate = _selectedDate!;
-
-    // Expired = akhir hari dari tanggal yang dipilih
+    final startDate = _requestStartDate!;
+    final endDate = _requestEndDate!;
     final expiredDate = DateTime(
-      selectedDate.year,
-      selectedDate.month,
-      selectedDate.day,
+      endDate.year,
+      endDate.month,
+      endDate.day,
       23,
       59,
       59,
     );
 
+    setSheetState(() => _isSubmittingTimeOff = true);
+
     try {
       final body = {
         'empid': _employeeId,
         'timeoffid': _selectedTimeOffType!['id'],
-        // ✅ Kirim single date — datestart == dateend
-        'datestart': _formatApiDate(selectedDate),
-        'dateend': _formatApiDate(selectedDate),
+        'datestart': _formatApiDate(startDate),
+        'dateend': _formatApiDate(endDate),
         'intime': null,
         'outtime': null,
         'reason': _reasonController.text.trim(),
@@ -540,12 +467,12 @@ class _TimeOffPageState extends State<TimeOffPage> {
           response.statusCode < 300 &&
           responseData['success'] == true) {
         if (!mounted) return;
-// Tutup popup pengajuan.
+        // Tutup popup pengajuan.
         Navigator.of(context).pop();
-// Arahkan filter ke bulan dan tahun pengajuan yang baru.
+        // Arahkan filter ke bulan dan tahun pengajuan yang baru.
         setState(() {
-          _selectedMonth = selectedDate.month;
-          _selectedYear = selectedDate.year;
+          _selectedMonth = startDate.month;
+          _selectedYear = startDate.year;
         });
         _resetForm();
         // Refresh data setelah filter diperbarui.
@@ -559,11 +486,8 @@ class _TimeOffPageState extends State<TimeOffPage> {
             responseData['message'] ?? 'Gagal mengajukan Time-Off.');
       }
     } catch (e) {
-      if (mounted) {
-        setSheetState(() => _isSubmittingTimeOff = false);
-        _submitInFlight = false;
-        _snack('Gagal mengajukan Time-Off: $e');
-      }
+      setSheetState(() => _isSubmittingTimeOff = false);
+      _snack('Gagal mengajukan Time-Off: $e');
     }
   }
 
@@ -1116,8 +1040,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
       _snack('Silakan pilih jenis time-off.');
       return false;
     }
-    // ✅ Cek single date saja
-    if (_selectedDate == null) {
+    if (_requestStartDate == null || _requestEndDate == null) {
       _snack('Silakan pilih tanggal time-off.');
       return false;
     }
@@ -1177,12 +1100,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: kNavy,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: kGold, width: 1),
-        ),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -1193,77 +1111,11 @@ class _TimeOffPageState extends State<TimeOffPage> {
     _reasonController.clear();
     setState(() {
       _selectedTimeOffType = null;
-      _selectedDate = null; // ✅ single
+      _requestStartDate = null;
+      _requestEndDate = null;
       _selectedAttachments = List<PlatformFile?>.filled(3, null);
       _isSubmittingTimeOff = false;
     });
-    _submitInFlight = false;
-  }
-
-  // ============================================================
-  // LUXURY HELPERS
-  // ============================================================
-
-  Widget _goldDivider({EdgeInsets? margin}) {
-    return Container(
-      height: 1,
-      margin: margin,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            kGold.withOpacity(0.0),
-            kGold.withOpacity(0.75),
-            kGold.withOpacity(0.0),
-          ],
-        ),
-      ),
-    );
-  }
-
-  BoxDecoration _luxCardDecoration({double radius = 20}) {
-    return BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: kGold.withOpacity(0.45), width: 1),
-      boxShadow: [
-        BoxShadow(
-          color: kNavy.withOpacity(0.07),
-          blurRadius: 18,
-          offset: const Offset(0, 7),
-        ),
-      ],
-    );
-  }
-
-  Widget _sectionTitle(String text, {double size = 18}) {
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: size + 4,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [kGoldLight, kGoldDark],
-            ),
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: size,
-              fontWeight: FontWeight.w800,
-              color: kNavy,
-              letterSpacing: 0.3,
-            ),
-          ),
-        ),
-      ],
-    );
   }
 
   // ============================================================
@@ -1281,10 +1133,17 @@ class _TimeOffPageState extends State<TimeOffPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _sectionTitle('Cuti Karyawan/ti Tahunan', size: 20),
+            const Text(
+              'Cuti Karyawan/ti Tahunan',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: kNavy,
+              ),
+            ),
             const SizedBox(height: 16),
             _buildLeaveBalanceSection(),
-            const SizedBox(height: 26),
+            const SizedBox(height: 24),
             _buildHistoryHeader(),
             const SizedBox(height: 12),
             Row(
@@ -1310,16 +1169,19 @@ class _TimeOffPageState extends State<TimeOffPage> {
           color: Colors.white,
           fontSize: 18,
           fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
+          letterSpacing: 0.2,
         ),
       ),
       centerTitle: true,
-      iconTheme: const IconThemeData(color: kGoldLight),
+      iconTheme: const IconThemeData(color: Colors.white),
       foregroundColor: Colors.white,
       flexibleSpace: Container(
         decoration: const BoxDecoration(
-          gradient: kNavyGradient,
-          border: Border(bottom: BorderSide(color: kGold, width: 2)),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0D47A1), Color(0xFF1E88E5)],
+          ),
         ),
       ),
       backgroundColor: Colors.transparent,
@@ -1336,8 +1198,11 @@ class _TimeOffPageState extends State<TimeOffPage> {
       return Container(
         width: double.infinity,
         height: 145,
-        decoration: _luxCardDecoration(radius: 24),
-        child: const Center(child: CircularProgressIndicator(color: kGold)),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: const Center(child: CircularProgressIndicator(color: kNavy)),
       );
     }
 
@@ -1352,14 +1217,13 @@ class _TimeOffPageState extends State<TimeOffPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: kNavyGradient,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: kGold.withOpacity(0.8), width: 1),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: kNavy.withOpacity(0.25),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -1367,58 +1231,45 @@ class _TimeOffPageState extends State<TimeOffPage> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 62,
-            height: 62,
-            padding: const EdgeInsets.all(2.5),
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [kGoldLight, kGold, kGoldDark],
-              ),
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: kNavy.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(16),
             ),
-            child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-              child:
-                  const Icon(CupertinoIcons.calendar, color: kNavy, size: 28),
-            ),
+            child: const Icon(CupertinoIcons.calendar, color: kNavy, size: 28),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Sisa Jatah Cuti',
                   style: TextStyle(
                     fontSize: 13,
-                    color: kGoldLight,
+                    color: Colors.grey.shade600,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 0.4,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   '${_formatBalance()} Hari',
                   style: const TextStyle(
-                    fontSize: 28,
+                    fontSize: 25,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: kNavy,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Tahun $_balanceYear',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: Colors.white70,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey.shade500,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 5),
                 TextButton(
                   onPressed: _employeeId.isEmpty
                       ? null
@@ -1434,16 +1285,11 @@ class _TimeOffPageState extends State<TimeOffPage> {
                           );
                         },
                   style: TextButton.styleFrom(
-                    foregroundColor: kGoldLight,
-                    backgroundColor: Colors.white.withOpacity(0.10),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    foregroundColor: kNavy,
+                    padding: EdgeInsets.zero,
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(color: kGold.withOpacity(0.8)),
-                    ),
+                    alignment: Alignment.centerLeft,
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1475,7 +1321,10 @@ class _TimeOffPageState extends State<TimeOffPage> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
-      decoration: _luxCardDecoration(radius: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
         children: [
           Icon(
@@ -1499,10 +1348,6 @@ class _TimeOffPageState extends State<TimeOffPage> {
               backgroundColor: kNavy,
               foregroundColor: Colors.white,
               elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: kGold),
-              ),
             ),
             child: const Text('Coba Lagi'),
           ),
@@ -1518,24 +1363,32 @@ class _TimeOffPageState extends State<TimeOffPage> {
   Widget _buildHistoryHeader() {
     return Row(
       children: [
-        Expanded(child: _sectionTitle('Riwayat Pengajuan', size: 17)),
+        const Expanded(
+          child: Text(
+            'Riwayat Pengajuan',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: kNavy,
+            ),
+          ),
+        ),
         ElevatedButton.icon(
           onPressed: _showRequestSheet,
-          icon: const Icon(CupertinoIcons.add, size: 16, color: kGoldLight),
+          icon: const Icon(CupertinoIcons.add, size: 16),
           label: const Text(
             'Ajukan',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: kNavy,
             foregroundColor: Colors.white,
             elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: const BorderSide(color: kGold, width: 1),
+              borderRadius: BorderRadius.circular(10),
             ),
           ),
         ),
@@ -1548,15 +1401,13 @@ class _TimeOffPageState extends State<TimeOffPage> {
       child: DropdownButton<int>(
         value: _selectedMonth,
         isExpanded: true,
-        icon: const Icon(Icons.keyboard_arrow_down_rounded,
-            size: 20, color: kGoldDark),
+        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
         items: List.generate(12, (i) {
           return DropdownMenuItem<int>(
             value: i + 1,
             child: Text(
               _months[i],
-              style: const TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w600, color: kNavy),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
           );
         }),
@@ -1580,8 +1431,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
       child: DropdownButton<int>(
         value: _selectedYear,
         isExpanded: true,
-        icon: const Icon(Icons.keyboard_arrow_down_rounded,
-            size: 20, color: kGoldDark),
+        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
         items: years.map((y) {
           return DropdownMenuItem<int>(
             value: y,
@@ -1590,7 +1440,6 @@ class _TimeOffPageState extends State<TimeOffPage> {
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: kNavy,
               ),
             ),
           );
@@ -1607,19 +1456,12 @@ class _TimeOffPageState extends State<TimeOffPage> {
   Widget _buildDropdownContainer({required Widget child}) {
     return Expanded(
       child: Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: kGold.withOpacity(0.5)),
-          boxShadow: [
-            BoxShadow(
-              color: kNavy.withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade200),
         ),
         child: DropdownButtonHideUnderline(child: child),
       ),
@@ -1635,7 +1477,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 40),
-        child: const Center(child: CircularProgressIndicator(color: kGold)),
+        child: const Center(child: CircularProgressIndicator(color: kNavy)),
       );
     }
 
@@ -1643,7 +1485,10 @@ class _TimeOffPageState extends State<TimeOffPage> {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(20),
-        decoration: _luxCardDecoration(radius: 18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+        ),
         child: Center(
           child: Text(
             _historyError!,
@@ -1667,30 +1512,39 @@ class _TimeOffPageState extends State<TimeOffPage> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-      decoration: _luxCardDecoration(radius: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 68,
-            height: 68,
+            width: 64,
+            height: 64,
             decoration: BoxDecoration(
-              color: kGoldSoft,
+              color: kNavy.withOpacity(0.06),
               shape: BoxShape.circle,
-              border: Border.all(color: kGold, width: 1.2),
             ),
-            child: const Icon(
+            child: Icon(
               CupertinoIcons.calendar,
               size: 30,
-              color: kGoldDark,
+              color: kNavy.withOpacity(0.6),
             ),
           ),
           const SizedBox(height: 14),
           const Text(
             'Belum Ada Riwayat',
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
               color: kNavy,
             ),
           ),
@@ -1699,7 +1553,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
             'Pengajuan time-off Anda akan muncul di sini.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 12,
               color: Colors.grey.shade600,
               height: 1.5,
             ),
@@ -1709,13 +1563,9 @@ class _TimeOffPageState extends State<TimeOffPage> {
     );
   }
 
-  // ------------------------------------------------------------
-  // KARTU RIWAYAT (dirombak total — logika data tetap sama)
-  // ------------------------------------------------------------
   Widget _buildHistoryItem(Map<String, dynamic> item) {
     final status = item['status']?.toString() ?? '-';
     final rejectNote = item['reject_note']?.toString() ?? '';
-    final typeName = item['timeoff_name']?.toString() ?? '-';
 
     final requestId = (item['id'] ?? item['timeoff_id'] ?? '').toString();
 
@@ -1779,161 +1629,67 @@ class _TimeOffPageState extends State<TimeOffPage> {
     final isExpanded =
         requestId.isNotEmpty && _expandedHistoryIds.contains(requestId);
 
-    final dateStart = item['date_start']?.toString() ?? '-';
-    final dateEnd = item['date_end']?.toString() ?? '-';
-    final sameDay = dateStart == dateEnd;
-
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: _luxCardDecoration(),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(19),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Aksen gold di bagian atas kartu
-            Container(
-              height: 3,
-              decoration: const BoxDecoration(gradient: kGoldGradient),
-            ),
-
-            // Header pengajuan yang bisa ditekan.
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: requestId.isEmpty
-                    ? null
-                    : () {
-                        setState(() {
-                          if (_expandedHistoryIds.contains(requestId)) {
-                            _expandedHistoryIds.remove(requestId);
-                          } else {
-                            _expandedHistoryIds.add(requestId);
-                          }
-                        });
-                      },
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header pengajuan yang bisa ditekan.
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: requestId.isEmpty
+                ? null
+                : () {
+                    setState(() {
+                      if (_expandedHistoryIds.contains(requestId)) {
+                        _expandedHistoryIds.remove(requestId);
+                      } else {
+                        _expandedHistoryIds.add(requestId);
+                      }
+                    });
+                  },
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Ikon jenis time-off
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              gradient: kNavyGradient,
-                              borderRadius: BorderRadius.circular(15),
-                              border: Border.all(color: kGold, width: 1.2),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: kNavy.withOpacity(0.18),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              _iconForTimeOff(typeName),
-                              color: kGoldLight,
-                              size: 23,
-                            ),
+                      Expanded(
+                        child: Text(
+                          item['timeoff_name']?.toString() ?? '-',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: kNavy,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  typeName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: kNavy,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    const Icon(CupertinoIcons.calendar,
-                                        size: 13, color: kGoldDark),
-                                    const SizedBox(width: 5),
-                                    Flexible(
-                                      child: Text(
-                                        sameDay
-                                            ? dateStart
-                                            : '$dateStart - $dateEnd',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: Colors.grey.shade700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _buildStatusBadge(status),
-                        ],
+                        ),
                       ),
-                      if (status.trim().toLowerCase() == 'rejected' &&
-                          rejectNote.trim().isNotEmpty)
-                        _buildRejectNote(rejectNote),
-                      const SizedBox(height: 12),
-                      _goldDivider(),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          const Icon(CupertinoIcons.list_bullet_indent,
-                              size: 13, color: kGoldDark),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              isExpanded
-                                  ? 'Sembunyikan detail approval'
-                                  : 'Tekan untuk melihat detail approval',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: kTextPrimary.withOpacity(0.65),
-                              ),
-                            ),
-                          ),
-                          AnimatedRotation(
-                            turns: isExpanded ? 0.5 : 0.0,
-                            duration: const Duration(milliseconds: 250),
-                            curve: Curves.easeInOut,
-                            child: Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                color: kGoldSoft,
-                                shape: BoxShape.circle,
-                                border:
-                                    Border.all(color: kGold.withOpacity(0.6)),
-                              ),
-                              child: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                color: kGoldDark,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ],
+                      const SizedBox(width: 8),
+                      AnimatedRotation(
+                        turns: isExpanded ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeInOut,
+                        child: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: kNavy,
+                          size: 24,
+                        ),
                       ),
                     ],
                   ),
-<<<<<<< HEAD
-                ),
-=======
                   const SizedBox(height: 6),
                   Text(
                     '${item['date_start'] ?? '-'} - '
@@ -2001,23 +1757,10 @@ class _TimeOffPageState extends State<TimeOffPage> {
                     ),
                   ),
                 ],
->>>>>>> 9fdd8fdc1570cdc6e18afd17c9c985551ba3b384
               ),
             ),
+          ),
 
-<<<<<<< HEAD
-            // Detail approval hanya ditampilkan jika pengajuan dibuka.
-            AnimatedSize(
-              duration: const Duration(milliseconds: 350),
-              curve: Curves.easeInOutCubic,
-              alignment: Alignment.topCenter,
-              child: isExpanded
-                  ? _buildApprovalTimeline(approvals)
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
-=======
           // Detail approval hanya ditampilkan jika pengajuan dibuka.
           AnimatedSize(
             duration: const Duration(milliseconds: 350),
@@ -2081,7 +1824,6 @@ class _TimeOffPageState extends State<TimeOffPage> {
               ),
             ),
         ],
->>>>>>> 9fdd8fdc1570cdc6e18afd17c9c985551ba3b384
       ),
     );
   }
@@ -2092,29 +1834,24 @@ class _TimeOffPageState extends State<TimeOffPage> {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: kFieldBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: kGold.withOpacity(0.35)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: kNavy.withOpacity(0.10),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(CupertinoIcons.checkmark_shield_fill,
-                  size: 16, color: kRoyal),
-              const SizedBox(width: 8),
-              const Text(
-                'Riwayat Approval',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: kNavy,
-                ),
-              ),
-            ],
+          const Text(
+            'Riwayat Approval',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: kNavy,
+            ),
           ),
           const SizedBox(height: 14),
           if (approvals.isEmpty)
@@ -2135,111 +1872,83 @@ class _TimeOffPageState extends State<TimeOffPage> {
                   (approval['status'] ?? 'Pending').toString();
               final approvalTime = (approval['time'] ?? '').toString().trim();
               final isApproved = approvalStatus.toLowerCase() == 'approved';
-              final isLast = index == approvals.length - 1;
               final approverText = approverName.isEmpty
                   ? 'Nama approver tidak tersedia'
                   : isApproved
                       ? 'Approved by $approverName'
                       : 'Approver: $approverName';
 
-              return IntrinsicHeight(
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == approvals.length - 1 ? 0 : 16,
+                ),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Penanda nomor approval + garis penghubung gold.
-                    SizedBox(
-                      width: 34,
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              gradient: isApproved ? kNavyGradient : null,
-                              color: isApproved ? null : Colors.white,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: kGold, width: 1.4),
-                            ),
-                            alignment: Alignment.center,
-                            child: isApproved
-                                ? const Icon(Icons.check_rounded,
-                                    size: 17, color: kGoldLight)
-                                : Text(
-                                    level,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: kNavy,
-                                    ),
-                                  ),
-                          ),
-                          if (!isLast)
-                            Expanded(
-                              child: Container(
-                                width: 1.5,
-                                margin: const EdgeInsets.symmetric(vertical: 3),
-                                color: kGold.withOpacity(0.55),
-                              ),
-                            ),
-                        ],
+                    // Penanda nomor approval.
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: kNavy.withOpacity(0.08),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        level,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: kNavy,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
 
                     // Informasi setiap tahap approval.
                     Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(bottom: isLast ? 0 : 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Approval $level',
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: kTextPrimary,
-                                    ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Approval $level',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: kTextPrimary,
                                   ),
                                 ),
-                                const SizedBox(width: 6),
-                                _buildStatusBadge(approvalStatus),
-                              ],
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              approverText,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.grey.shade700,
                               ),
-                            ),
-                            if (approvalTime.isNotEmpty &&
-                                approvalTime != 'null') ...[
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(CupertinoIcons.time,
-                                      size: 11, color: Colors.grey.shade500),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      'Waktu approval: $approvalTime',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.grey.shade500,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              const SizedBox(width: 6),
+                              _buildStatusBadge(
+                                approvalStatus,
                               ),
                             ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            approverText,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                          if (approvalTime.isNotEmpty &&
+                              approvalTime != 'null') ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Waktu approval: $approvalTime',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey.shade500,
+                              ),
+                            ),
                           ],
-                        ),
+                        ],
                       ),
                     ),
                   ],
@@ -2257,27 +1966,20 @@ class _TimeOffPageState extends State<TimeOffPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.red.withOpacity(0.05),
+        color: Colors.red.withOpacity(0.06),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.red.withOpacity(0.18)),
+        border: Border.all(color: Colors.red.withOpacity(0.15)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(CupertinoIcons.exclamationmark_circle,
-                  size: 14, color: Colors.red.shade600),
-              const SizedBox(width: 5),
-              Text(
-                'Reject Note',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.red.shade600,
-                ),
-              ),
-            ],
+          const Text(
+            'Reject Note',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Colors.red,
+            ),
           ),
           const SizedBox(height: 5),
           Text(
@@ -2309,39 +2011,28 @@ class _TimeOffPageState extends State<TimeOffPage> {
         fg = Colors.red.shade700;
         break;
       case 'pending':
-        bg = kGoldSoft;
-        fg = kGoldDark;
+        bg = Colors.yellow.shade50;
+        fg = Colors.yellow.shade700;
         break;
       default:
-        bg = kGoldSoft;
-        fg = kGoldDark;
+        bg = Colors.orange.shade50;
+        fg = Colors.orange.shade700;
     }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: fg.withOpacity(0.35)),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: fg.withOpacity(0.25)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            status.isEmpty ? '-' : status,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: fg,
-            ),
-          ),
-        ],
+      child: Text(
+        status.isEmpty ? '-' : status,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: fg,
+        ),
       ),
     );
   }
@@ -2374,10 +2065,9 @@ class _TimeOffPageState extends State<TimeOffPage> {
     StateSetter setSheetState,
   ) {
     return Container(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: kGold, width: 2)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: DraggableScrollableSheet(
         expand: false,
@@ -2389,7 +2079,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
             children: [
               _buildSheetHandle(),
               _buildSheetHeader(sheetContext),
-              _goldDivider(),
+              Divider(height: 1, color: Colors.grey.shade200),
               Expanded(
                 child: ListView(
                   controller: scrollController,
@@ -2411,7 +2101,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
         width: 42,
         height: 5,
         decoration: BoxDecoration(
-          gradient: kGoldGradient,
+          color: Colors.grey.shade300,
           borderRadius: BorderRadius.circular(10),
         ),
       ),
@@ -2424,16 +2114,15 @@ class _TimeOffPageState extends State<TimeOffPage> {
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              gradient: kNavyGradient,
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: kGold, width: 1.2),
+              color: kNavy.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(
               CupertinoIcons.calendar_badge_plus,
-              color: kGoldLight,
+              color: kNavy,
               size: 23,
             ),
           ),
@@ -2464,7 +2153,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
             icon: const Icon(
               CupertinoIcons.xmark,
               size: 19,
-              color: kGoldDark,
+              color: Colors.grey,
             ),
           ),
         ],
@@ -2503,60 +2192,29 @@ class _TimeOffPageState extends State<TimeOffPage> {
   }
 
   Widget _buildFormLabel(String text) {
-    return Row(
-      children: [
-        Container(
-          width: 3,
-          height: 12,
-          decoration: BoxDecoration(
-            color: kGold,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          text,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: kNavy,
-          ),
-        ),
-      ],
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: kTextPrimary,
+      ),
     );
   }
 
   Widget _buildSubmitButton(StateSetter setSheetState) {
-    final disabled = _isSubmittingTimeOff || _submitInFlight;
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      height: 50,
-      decoration: BoxDecoration(
-        gradient: disabled ? null : kNavyGradient,
-        color: disabled ? Colors.grey.shade300 : null,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: disabled ? Colors.grey.shade300 : kGold),
-        boxShadow: disabled
-            ? null
-            : [
-                BoxShadow(
-                  color: kNavy.withOpacity(0.25),
-                  blurRadius: 12,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-      ),
+      height: 48,
       child: ElevatedButton(
-        // ✅ Tombol disable berdasarkan _isSubmittingTimeOff ATAU _submitInFlight
-        onPressed: disabled ? null : () => _submitTimeOff(setSheetState),
+        onPressed:
+            _isSubmittingTimeOff ? null : () => _submitTimeOff(setSheetState),
         style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          disabledBackgroundColor: Colors.transparent,
+          backgroundColor: kNavy,
           foregroundColor: Colors.white,
-          shadowColor: Colors.transparent,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(13),
           ),
         ),
         child: _isSubmittingTimeOff
@@ -2565,7 +2223,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: kGoldLight,
+                  color: Colors.white,
                 ),
               )
             : const Text(
@@ -2573,7 +2231,6 @@ class _TimeOffPageState extends State<TimeOffPage> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
                 ),
               ),
       ),
@@ -2592,7 +2249,7 @@ class _TimeOffPageState extends State<TimeOffPage> {
           child: SizedBox(
             width: 18,
             height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2, color: kGold),
+            child: CircularProgressIndicator(strokeWidth: 2, color: kNavy),
           ),
         ),
       );
@@ -2631,38 +2288,15 @@ class _TimeOffPageState extends State<TimeOffPage> {
       );
     }
 
-    final hasSelection = _selectedTimeOffType != null;
-    final selectedName = _selectedTimeOffType?['timeoffname']?.toString() ??
-        'Pilih jenis time-off';
-
-    // Cari ikon yang cocok dengan nama time-off (heuristik sederhana).
-    final icon = _iconForTimeOff(selectedName);
-
-    return InkWell(
-      onTap: () => _showTimeOffTypePicker(setSheetState),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: hasSelection ? kGoldSoft : kFieldBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: hasSelection ? kGold : kGold.withOpacity(0.35),
-            width: hasSelection ? 1.3 : 1,
+    return _fieldWrapper(
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<Map<String, dynamic>>(
+          value: _selectedTimeOffType,
+          isExpanded: true,
+          hint: const Text(
+            'Pilih jenis time-off',
+            style: TextStyle(fontSize: 13, color: Colors.grey),
           ),
-<<<<<<< HEAD
-        ),
-        child: Row(
-          children: [
-            // Avatar ikon di kiri
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                gradient: hasSelection ? kNavyGradient : null,
-                color: hasSelection ? null : Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(11),
-=======
           icon: const Icon(
             CupertinoIcons.chevron_down,
             size: 17,
@@ -2678,344 +2312,51 @@ class _TimeOffPageState extends State<TimeOffPage> {
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
->>>>>>> 9fdd8fdc1570cdc6e18afd17c9c985551ba3b384
-              ),
-              child: Icon(
-                icon,
-                size: 19,
-                color: hasSelection ? kGoldLight : Colors.grey.shade600,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    hasSelection ? 'Jenis Time-Off' : 'Belum dipilih',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade600,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    selectedName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight:
-                          hasSelection ? FontWeight.w700 : FontWeight.w500,
-                      color: hasSelection ? kNavy : Colors.grey.shade500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            Icon(
-              CupertinoIcons.chevron_down,
-              size: 16,
-              color: hasSelection ? kGoldDark : Colors.grey.shade500,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Bottom sheet modern untuk memilih jenis time-off.
-  void _showTimeOffTypePicker(StateSetter setSheetState) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.45),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setPickerState) {
-            return Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
-                border: Border(top: BorderSide(color: kGold, width: 2)),
-              ),
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.75,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Handle bar
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10, bottom: 6),
-                    child: Container(
-                      width: 42,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        gradient: kGoldGradient,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  // Header
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 6, 16, 14),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            gradient: kNavyGradient,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: kGold, width: 1.2),
-                          ),
-                          child: const Icon(
-                            CupertinoIcons.square_list,
-                            color: kGoldLight,
-                            size: 21,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Pilih Jenis Time-Off',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: kNavy,
-                                ),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Pilih salah satu opsi di bawah',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          splashRadius: 20,
-                          icon: const Icon(
-                            CupertinoIcons.xmark,
-                            size: 19,
-                            color: kGoldDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _goldDivider(),
-                  // List pilihan
-                  Flexible(
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      shrinkWrap: true,
-                      itemCount: _timeOffTypes.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (_, i) {
-                        final item = _timeOffTypes[i];
-                        final name = item['timeoffname']?.toString() ?? '-';
-                        final isSelected =
-                            _selectedTimeOffType?['id'] == item['id'];
-
-                        return _buildTimeOffOptionTile(
-                          name: name,
-                          item: item,
-                          isSelected: isSelected,
-                          onTap: () {
-                            setPickerState(() => _selectedTimeOffType = item);
-                            setSheetState(() {});
-                            Navigator.pop(ctx);
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
               ),
             );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildTimeOffOptionTile({
-    required String name,
-    required Map<String, dynamic> item,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    final icon = _iconForTimeOff(name);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? kGoldSoft : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? kGold : kGold.withOpacity(0.25),
-            width: isSelected ? 1.4 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            // Avatar ikon
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                gradient: isSelected ? kNavyGradient : null,
-                color: isSelected ? null : kFieldBg,
-                borderRadius: BorderRadius.circular(12),
-                border: isSelected
-                    ? null
-                    : Border.all(color: kGold.withOpacity(0.3)),
-              ),
-              child: Icon(
-                icon,
-                size: 20,
-                color: isSelected ? kGoldLight : kNavy.withOpacity(0.75),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? kNavy : kTextPrimary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            // Check indicator
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              transitionBuilder: (child, animation) =>
-                  ScaleTransition(scale: animation, child: child),
-              child: isSelected
-                  ? Container(
-                      key: const ValueKey('checked'),
-                      width: 22,
-                      height: 22,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [kGoldDark, kGold],
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.check_rounded,
-                        color: Colors.white,
-                        size: 15,
-                      ),
-                    )
-                  : Container(
-                      key: const ValueKey('unchecked'),
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: kGold.withOpacity(0.4),
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-            ),
-          ],
+          }).toList(),
+          onChanged: (v) => setSheetState(() => _selectedTimeOffType = v),
         ),
       ),
     );
   }
 
-  /// Heuristik ikon berdasarkan nama time-off.
-  /// Tambahkan/ubah keyword sesuai data dari API kamu.
-  IconData _iconForTimeOff(String name) {
-    final n = name.toLowerCase();
-
-    if (n.contains('cuti') || n.contains('annual') || n.contains('tahunan')) {
-      return CupertinoIcons.calendar;
-    }
-    if (n.contains('sakit') || n.contains('sick')) {
-      return CupertinoIcons.heart;
-    }
-    if (n.contains('dinas') || n.contains('business') || n.contains('trip')) {
-      return CupertinoIcons.airplane;
-    }
-    if (n.contains('izin') || n.contains('permission') || n.contains('leave')) {
-      return CupertinoIcons.doc_text;
-    }
-    if (n.contains('hamil') ||
-        n.contains('maternity') ||
-        n.contains('melahirkan')) {
-      return CupertinoIcons.person_2;
-    }
-    if (n.contains('duka') || n.contains('berduka')) {
-      return CupertinoIcons.heart_slash;
-    }
-    if (n.contains('nikah') || n.contains('married')) {
-      return CupertinoIcons.heart_fill;
-    }
-    if (n.contains('omp') || n.contains('off') || n.contains('libur')) {
-      return CupertinoIcons.moon;
-    }
-    return CupertinoIcons.square_list;
-  }
-
-  /// ✅ Single date field
   Widget _buildRequestDateField(StateSetter setSheetState) {
-    final hasDate = _selectedDate != null;
-    final dateText =
-        hasDate ? _formatRequestDate(_selectedDate!) : 'Pilih tanggal';
+    String dateText = 'Pilih tanggal';
+
+    if (_requestStartDate != null) {
+      if (_requestEndDate != null && _requestEndDate != _requestStartDate) {
+        dateText = '${_formatRequestDate(_requestStartDate!)} - '
+            '${_formatRequestDate(_requestEndDate!)}';
+      } else {
+        dateText = _formatRequestDate(_requestStartDate!);
+      }
+    }
+
+    final hasDate = _requestStartDate != null;
 
     return InkWell(
       onTap: () => _selectRequestDate(setSheetState),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(13),
       child: _fieldWrapper(
         child: Row(
           children: [
-            const Icon(CupertinoIcons.calendar, size: 19, color: kGoldDark),
+            const Icon(CupertinoIcons.calendar, size: 19, color: kNavy),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 dateText,
                 style: TextStyle(
                   fontSize: 13,
-                  color: hasDate ? kNavy : Colors.grey,
-                  fontWeight: hasDate ? FontWeight.w700 : FontWeight.normal,
+                  color: hasDate ? kTextPrimary : Colors.grey,
+                  fontWeight: hasDate ? FontWeight.w600 : FontWeight.normal,
                 ),
               ),
             ),
             const Icon(
               CupertinoIcons.chevron_right,
               size: 16,
-              color: kGoldDark,
+              color: Colors.grey,
             ),
           ],
         ),
@@ -3036,16 +2377,16 @@ class _TimeOffPageState extends State<TimeOffPage> {
         contentPadding: const EdgeInsets.all(14),
         border: _fieldBorder(),
         enabledBorder: _fieldBorder(),
-        focusedBorder: _fieldBorder(color: kGold, width: 1.5),
+        focusedBorder: _fieldBorder(color: kNavy, width: 1.2),
       ),
     );
   }
 
   OutlineInputBorder _fieldBorder({Color? color, double width = 1}) {
     return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(13),
       borderSide: BorderSide(
-        color: color ?? kGold.withOpacity(0.35),
+        color: color ?? Colors.grey.shade200,
         width: width,
       ),
     );
@@ -3056,36 +2397,38 @@ class _TimeOffPageState extends State<TimeOffPage> {
     Alignment alignment = Alignment.center,
   }) {
     return Container(
-      height: 50,
+      height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       alignment: alignment,
       decoration: BoxDecoration(
         color: kFieldBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kGold.withOpacity(0.35)),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Colors.grey.shade200),
       ),
       child: child,
     );
   }
 
-  /// ✅ Single date picker (bukan range)
   Future<void> _selectRequestDate(StateSetter setSheetState) async {
     final now = DateTime.now();
 
-    final picked = await showDatePicker(
+    final picked = await showDateRangePicker(
       context: context,
-      initialDate: _selectedDate ?? now,
       firstDate: now,
       lastDate: DateTime(now.year + 1, 12, 31),
-      helpText: 'Pilih tanggal time-off',
-      cancelText: 'Batal',
-      confirmText: 'Pilih',
+      initialDateRange: _requestStartDate != null
+          ? DateTimeRange(
+              start: _requestStartDate!,
+              end: _requestEndDate ?? _requestStartDate!,
+            )
+          : null,
     );
 
     if (picked == null) return;
 
     setSheetState(() {
-      _selectedDate = picked;
+      _requestStartDate = picked.start;
+      _requestEndDate = picked.end;
     });
   }
 
@@ -3119,16 +2462,15 @@ class _TimeOffPageState extends State<TimeOffPage> {
 
     return InkWell(
       onTap: () => _pickAttachment(index, setSheetState),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        height: 92,
+        height: 88,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: hasFile ? kGoldSoft : kFieldBg,
-          borderRadius: BorderRadius.circular(16),
+          color: hasFile ? kNavy.withOpacity(0.06) : kFieldBg,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: hasFile ? kGold : kGold.withOpacity(0.35),
-            width: hasFile ? 1.3 : 1,
+            color: hasFile ? kNavy.withOpacity(0.25) : Colors.grey.shade200,
           ),
         ),
         child: Stack(
@@ -3141,8 +2483,8 @@ class _TimeOffPageState extends State<TimeOffPage> {
                     hasFile
                         ? CupertinoIcons.checkmark_circle_fill
                         : CupertinoIcons.cloud_upload,
-                    size: 25,
-                    color: hasFile ? kGoldDark : kNavy.withOpacity(0.7),
+                    size: 24,
+                    color: hasFile ? kNavy : Colors.grey.shade700,
                   ),
                   const SizedBox(height: 6),
                   Text(

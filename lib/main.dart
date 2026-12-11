@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'connection_service.dart';
 import 'welcome_page.dart';
 import 'attendance_home.dart';
-import 'subordinates.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();

@@ -20,7 +20,7 @@ import 'attendance_home.dart';
 //   - POST /api/new_upload_profile_picture                  → upload photo
 // ─────────────────────────────────────────────────────────────────────────────
 
-const String _kBaseUrl = "http://localhost:8000";
+const String _kBaseUrl = "https://ams.gmtractors.net:5933";
 
 // ── Luxury tokens (putih • biru • gold) ──────────────────────────────────────
 const Color _kRoyal = Color(0xFF1F5FBF);
