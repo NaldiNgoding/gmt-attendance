@@ -7,9 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
-
-import 'welcome_page.dart';
 import 'attendance_home.dart';
+import 'login_page.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Profile Page — Backend-driven
@@ -20,7 +19,7 @@ import 'attendance_home.dart';
 //   - POST /api/new_upload_profile_picture                  → upload photo
 // ─────────────────────────────────────────────────────────────────────────────
 
-const String _kBaseUrl = "http://localhost:8000";
+const String _kBaseUrl = "http://192.168.0.5:8000";
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -2156,7 +2155,7 @@ class _ProfilePageState extends State<ProfilePage>
                         Navigator.of(context).pushAndRemoveUntil(
                           PageRouteBuilder(
                             pageBuilder: (_, animation, __) =>
-                                const WelcomePage(),
+                                const LoginPage(),
                             transitionsBuilder: (_, animation, __, child) =>
                                 FadeTransition(
                               opacity: CurvedAnimation(

@@ -5,6 +5,7 @@ import 'connection_service.dart';
 import 'welcome_page.dart';
 import 'attendance_home.dart';
 import 'subordinates.dart';
+import 'login_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,7 +47,7 @@ class GmtApp extends StatelessWidget {
           surface: Color(0xFFF0F4F8),
         ),
       ),
-      home: isLoggedIn ? const HomePage() : const WelcomePage(),
+      home: isLoggedIn ? const HomePage() : const LoginPage(),
     );
   }
 }

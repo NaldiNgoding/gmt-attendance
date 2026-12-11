@@ -27,7 +27,7 @@ class _SubordinatePageState extends State<SubordinatePage> {
 
   List<Map<String, dynamic>> _subordinates = [];
 
-  static const String baseUrl = 'http://localhost:8000/api';
+  static const String baseUrl = 'http://192.168.0.5:8000/api';
 
   bool _isLoading = true;
   String? _error;

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/cupertino.dart';
+import 'dart:typed_data';
 
 // ============ MODEL ============
 class AttendanceData {
@@ -200,7 +201,18 @@ class OvertimeHistory {
         return Icons.help_outline_rounded;
     }
   }
+}
 
+class OvertimeAttachment {
+  final String id;
+  final String fileName;
+  final Uint8List bytes;
+
+  OvertimeAttachment({
+    required this.id,
+    required this.fileName,
+    required this.bytes,
+  });
 }
 
 class OvertimeRequest {
@@ -280,7 +292,7 @@ class OvertimeRequest {
 
 // ============ SERVICE ============
 class OvertimeService {
-  static const String baseUrl = 'http://localhost:8000/api';
+  static const String baseUrl = 'http://192.168.0.5:8000/api';
 
   Future<List<AttendanceData>> getAttendanceByEmployeeId(
       String empid, DateTime date) async {
@@ -319,15 +331,13 @@ class OvertimeService {
       String empid, int month, int year) async {
     try {
       final response = await http.get(
-        Uri.parse('$baseUrl/getovertimebyempidbyperiod')
-            .replace(queryParameters: {
+        Uri.parse('$baseUrl/new_getovertimedata').replace(queryParameters: {
           'id': empid,
           'month': month.toString(),
           'year': year.toString(),
         }),
         headers: {'Content-Type': 'application/json'},
       );
-
       if (response.statusCode == 200) {
         final Map<String, dynamic> jsonResponse = json.decode(response.body);
         if (jsonResponse['success'] == true) {
@@ -348,11 +358,10 @@ class OvertimeService {
   Future<Map<String, dynamic>> submitOvertime(OvertimeRequest request) async {
     try {
       final response = await http.post(
-        Uri.parse('$baseUrl/createovertime'),
+        Uri.parse('$baseUrl/new_createovertime'),
         headers: {'Content-Type': 'application/json'},
         body: json.encode(request.toJson()),
       );
-
       if (response.statusCode == 200) {
         final Map<String, dynamic> jsonResponse = json.decode(response.body);
         return jsonResponse;
@@ -370,13 +379,17 @@ class OvertimeService {
     required String fileName,
     required String base64Data,
     required String ext,
+    int order = 1,
   }) async {
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/storeovtfile'),
         headers: {'Content-Type': 'application/json'},
         body: json.encode({
+          'id': overtimeId,
           'overtimeid': overtimeId,
+          'order': order,
+          'createdby': empid,
           'empid': empid,
           'filename': fileName,
           'data': base64Data,
@@ -386,12 +399,92 @@ class OvertimeService {
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> jsonResponse = json.decode(response.body);
+        if (jsonResponse['success'] != true) {
+          throw Exception(jsonResponse['message'] ?? 'Upload file failed');
+        }
         return jsonResponse;
       } else {
-        throw Exception('Gagal upload file');
+        throw Exception('Gagal upload file (${response.statusCode})');
       }
     } catch (e) {
       throw Exception('Error upload file: $e');
+    }
+  }
+
+  Future<Uint8List?> getFileFromServer(String filename, String ext) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/getfilefromserver').replace(queryParameters: {
+          'filename': filename,
+          'ext': ext,
+        }),
+        headers: {'Content-Type': 'application/json'},
+      );
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> jsonResponse = json.decode(response.body);
+        if (jsonResponse['success'] == true && jsonResponse['data'] != null) {
+          final rawBase64 = jsonResponse['data'].toString();
+          if (rawBase64.isEmpty) return null;
+          final cleaned =
+              rawBase64.contains(',') ? rawBase64.split(',').last : rawBase64;
+          return base64Decode(cleaned);
+        }
+      }
+      return null;
+    } catch (e) {
+      print('Error getFileFromServer ($filename.$ext): $e');
+      return null;
+    }
+  }
+
+  Future<List<OvertimeAttachment>> getOvertimeAttachments(
+      String overtimeId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/getovertimefiles').replace(queryParameters: {
+          'overtimeid': overtimeId,
+        }),
+        headers: {'Content-Type': 'application/json'},
+      );
+
+      if (response.statusCode != 200) return [];
+
+      final Map<String, dynamic> jsonResponse = json.decode(response.body);
+      if (jsonResponse['success'] != true || jsonResponse['data'] is! List) {
+        return [];
+      }
+
+      final List<dynamic> fileList = jsonResponse['data'];
+      final activeFiles = fileList.where((item) {
+        final isActive = item['isactive']?.toString().trim();
+        return isActive == null || isActive.isEmpty || isActive == '1';
+      }).toList();
+
+      if (activeFiles.isEmpty) return [];
+
+      // Ambil isi gambar secara paralel agar lebih cepat
+      final results = await Future.wait(
+        activeFiles.map((item) async {
+          final filename = (item['filename'] ?? '').toString();
+          final ext = (item['extension'] ?? 'jpg').toString();
+          if (filename.isEmpty) return null;
+
+          final bytes = await getFileFromServer(filename, ext);
+          if (bytes == null) return null;
+
+          return OvertimeAttachment(
+            id: (item['id'] ?? '').toString(),
+            fileName: '$filename.$ext',
+            bytes: bytes,
+          );
+        }),
+      );
+
+      return results.whereType<OvertimeAttachment>().toList();
+    } catch (e) {
+      print('Error getOvertimeAttachments: $e');
+      return [];
     }
   }
 }
@@ -465,6 +558,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
   int _selectedMonth = DateTime.now().month;
   int _selectedYear = DateTime.now().year;
   final Set<String> _expandedOvertimeIds = {};
+  final Map<String, List<OvertimeAttachment>> _attachmentsCache = {};
+  final Set<String> _loadingAttachmentIds = {};
 
   // Form state
   final _formKey = GlobalKey<FormState>();
@@ -472,6 +567,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
   String _reason = '';
   AttendanceData? _selectedAttendance;
   bool _isLoadingAttendance = false;
+  StateSetter? _modalSetState;
+  BuildContext? _modalContext;
+  final Map<String, List<AttendanceData>> _attendanceCache = {};
   bool _isSubmitting = false;
   bool _isLocaleInitialized = false;
   OvertimeType? _selectedOvertimeType;
@@ -480,6 +578,12 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     return _selectedAttendance != null &&
         _selectedAttendance!.hasCheckin &&
         _selectedAttendance!.hasCheckout;
+  }
+
+  void _safeRefreshModal() {
+    if (_modalContext != null && _modalContext!.mounted) {
+      _safeRefreshModal();
+    }
   }
 
   // File upload
@@ -555,22 +659,28 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
   }
 
   Future<void> _openOvertimeForm() async {
-    // Ambil data absensi terlebih dahulu.
-    // Dengan begitu saat bottom sheet terbuka, data sudah tersedia.
-    await _loadAttendanceData();
+    _modalSetState = null;
+    _modalContext = null;
+
+    _loadAttendanceData();
 
     if (!mounted) return;
 
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.45),
-      builder: (context) {
-        return _buildOvertimeBottomSheet();
-      },
-    );
+    try {
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withOpacity(0.45),
+        builder: (context) {
+          return _buildOvertimeBottomSheet();
+        },
+      );
+    } finally {
+      _modalSetState = null;
+      _modalContext = null;
+    }
   }
 
   Widget _buildOvertimeBottomSheet() {
@@ -587,7 +697,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
           minChildSize: 0.55,
           maxChildSize: 0.95,
           builder: (context, scrollController) {
-            return StatefulBuilder(builder: (context, setModalState) {
+            return StatefulBuilder(builder: (modalContext, setModalState) {
+              _modalSetState = setModalState;
+              _modalContext = modalContext;
               return Column(
                 children: [
                   // ==========================================================
@@ -696,7 +808,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                             const SizedBox(height: 16),
                             _buildAttendanceStatus(),
                             const SizedBox(height: 16),
-                            _buildOvertimeTypeSelector(),
+                            _buildOvertimeTypeSelector(
+                              setModalState: setModalState,
+                            ),
                             const SizedBox(height: 16),
                             if (_selectedOvertimeType ==
                                 OvertimeType.beforeWork)
@@ -722,14 +836,20 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                               ),
                             if (_selectedOvertimeType != null) ...[
                               const SizedBox(height: 16),
-                              _buildReasonField(),
+                              _buildReasonField(
+                                setModalState: setModalState,
+                              ),
                               const SizedBox(height: 16),
-                              _buildFileUploadSection(),
+                              _buildFileUploadSection(
+                                setModalState: setModalState,
+                              ),
                               const SizedBox(height: 16),
                               _buildNoteField(),
                             ],
                             const SizedBox(height: 28),
-                            _buildSubmitButton(),
+                            _buildSubmitButton(
+                              setModalState: setModalState,
+                            ),
                             const SizedBox(height: 8),
                           ],
                         ),
@@ -763,14 +883,39 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     await _loadHistory();
   }
 
-  Future<void> _loadAttendanceData() async {
+  Future<void> _loadAttendanceData({bool forceRefresh = false}) async {
     if (!mounted) return;
+
+    final monthKey = DateFormat('yyyy-MM').format(_selectedDate);
+    final cachedList = _attendanceCache[monthKey];
+
+    // Jika data bulan ini sudah ada di cache, langsung pakai tanpa loading
+    if (!forceRefresh && cachedList != null) {
+      AttendanceData? matched;
+      for (final attendance in cachedList) {
+        if (attendance.date.year == _selectedDate.year &&
+            attendance.date.month == _selectedDate.month &&
+            attendance.date.day == _selectedDate.day) {
+          matched = attendance;
+          break;
+        }
+      }
+
+      setState(() {
+        _selectedAttendance = matched;
+        _selectedOvertimeType = null;
+        _isLoadingAttendance = false;
+      });
+      _safeRefreshModal();
+      return;
+    }
 
     setState(() {
       _isLoadingAttendance = true;
       _selectedAttendance = null;
       _selectedOvertimeType = null;
     });
+    _safeRefreshModal();
 
     try {
       final attendanceList = await _service.getAttendanceByEmployeeId(
@@ -778,8 +923,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
         _selectedDate,
       );
 
-      AttendanceData? selectedAttendance;
+      _attendanceCache[monthKey] = attendanceList;
 
+      AttendanceData? selectedAttendance;
       for (final attendance in attendanceList) {
         if (attendance.date.year == _selectedDate.year &&
             attendance.date.month == _selectedDate.month &&
@@ -794,6 +940,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       setState(() {
         _selectedAttendance = selectedAttendance;
       });
+      _safeRefreshModal();
     } catch (e) {
       if (!mounted) return;
 
@@ -801,6 +948,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
         _selectedAttendance = null;
         _selectedOvertimeType = null;
       });
+      _safeRefreshModal();
 
       _showSnackBar(
         'Gagal mengambil data absensi: $e',
@@ -812,6 +960,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       setState(() {
         _isLoadingAttendance = false;
       });
+      _safeRefreshModal();
     }
   }
 
@@ -983,7 +1132,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     _selectedAttendance = null;
   }
 
-  Future<void> _pickImage() async {
+  Future<void> _pickImage({StateSetter? setModalState}) async {
     if (_selectedFiles.length >= MAX_FILES) {
       _showSnackBar('Maksimal upload $MAX_FILES gambar', isError: true);
       return;
@@ -998,17 +1147,21 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
 
       if (pickedFile != null) {
         setState(() => _isUploadingFile = true);
+        setModalState?.call(() {});
 
-        final File file = File(pickedFile.path);
-        final bytes = await file.readAsBytes();
+        // Langsung baca bytes dari XFile (kompatibel Web, Android, iOS)
+        final bytes = await pickedFile.readAsBytes();
         final base64String = base64Encode(bytes);
         final fileName = pickedFile.name;
-        final ext = fileName.split('.').last.toLowerCase();
+        final ext = fileName.contains('.')
+            ? fileName.split('.').last.toLowerCase()
+            : 'jpg';
 
-        if (ext != 'jpg' && ext != 'jpeg') {
-          _showSnackBar('Hanya file JPG/JPEG yang diperbolehkan',
-              isError: true);
+        if (ext != 'jpg' && ext != 'jpeg' && ext != 'png') {
           setState(() => _isUploadingFile = false);
+          setModalState?.call(() {});
+          _showSnackBar('Hanya file JPG/JPEG/PNG yang diperbolehkan',
+              isError: true);
           return;
         }
 
@@ -1020,22 +1173,26 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
           });
           _isUploadingFile = false;
         });
+        setModalState?.call(() {});
       }
     } catch (e) {
       setState(() => _isUploadingFile = false);
+      setModalState?.call(() {});
       _showSnackBar('Gagal memilih gambar: $e', isError: true);
     }
   }
 
-  void _removeFile(int index) {
+  void _removeFile(int index, {StateSetter? setModalState}) {
     setState(() {
       _selectedFiles.removeAt(index);
     });
+    setModalState?.call(() {});
   }
 
   Future<void> _uploadFiles(String overtimeId) async {
     if (_selectedFiles.isEmpty) return;
-    for (var file in _selectedFiles) {
+    for (int i = 0; i < _selectedFiles.length; i++) {
+      final file = _selectedFiles[i];
       try {
         await _service.uploadOvertimeFile(
           overtimeId: overtimeId,
@@ -1043,14 +1200,32 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
           fileName: file['fileName']!,
           base64Data: file['base64']!,
           ext: file['ext']!,
+          order: i + 1,
         );
       } catch (e) {
-        print('Error uploading file: $e');
+        _showSnackBar('Gagal menyimpan lampiran ${i + 1}: $e', isError: true);
       }
     }
   }
 
-  Future<void> _submitOvertime() async {
+  Future<void> _loadAttachments(String overtimeId) async {
+    if (_attachmentsCache.containsKey(overtimeId) ||
+        _loadingAttachmentIds.contains(overtimeId)) {
+      return;
+    }
+
+    setState(() => _loadingAttachmentIds.add(overtimeId));
+
+    final files = await _service.getOvertimeAttachments(overtimeId);
+
+    if (!mounted) return;
+    setState(() {
+      _attachmentsCache[overtimeId] = files;
+      _loadingAttachmentIds.remove(overtimeId);
+    });
+  }
+
+  Future<void> _submitOvertime({StateSetter? setModalState}) async {
     if (_formKey.currentState!.validate()) {
       if (_selectedAttendance == null) {
         _showSnackBar('Tidak ada data absensi untuk tanggal yang dipilih',
@@ -1095,6 +1270,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       }
 
       setState(() => _isSubmitting = true);
+      _safeRefreshModal();
 
       DateTime now = DateTime.now();
       String requesttime = DateFormat('yyyy-MM-dd HH:mm:ss').format(now);
@@ -1128,10 +1304,34 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       try {
         final result = await _service.submitOvertime(request);
         if (result['success'] == true) {
-          final overtimeId = result['data']?.toString();
+          String? overtimeId = result['data']?.toString();
+
+          // Fallback jika backend mengembalikan 'Success' (bukan angka ID)
+          if (overtimeId == null || int.tryParse(overtimeId) == null) {
+            final latestHistory = await _service.getOvertimeHistory(
+              widget.empid,
+              _selectedDate.month,
+              _selectedDate.year,
+            );
+            final sameDateItems = latestHistory.where((item) =>
+                item.date.year == _selectedDate.year &&
+                item.date.month == _selectedDate.month &&
+                item.date.day == _selectedDate.day);
+
+            if (sameDateItems.isNotEmpty) {
+              final latest = sameDateItems.reduce((a, b) =>
+                  (int.tryParse(a.id) ?? 0) > (int.tryParse(b.id) ?? 0)
+                      ? a
+                      : b);
+              overtimeId = latest.id;
+            }
+          }
+
           if (_selectedFiles.isNotEmpty && overtimeId != null) {
             await _uploadFiles(overtimeId);
+            _attachmentsCache.remove(overtimeId);
           }
+
           _showSnackBar('Pengajuan lembur berhasil dikirim');
           setState(() {
             _selectedFiles.clear();
@@ -1140,7 +1340,10 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
             _noteController.clear();
             _selectedOvertimeType = null;
           });
-          Navigator.of(context).pop();
+          _safeRefreshModal();
+          if (mounted) {
+            Navigator.of(context).pop();
+          }
           await _loadHistory();
         } else {
           _showSnackBar(result['message'] ?? 'Gagal mengirim pengajuan',
@@ -1149,7 +1352,10 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       } catch (e) {
         _showSnackBar('Error: $e', isError: true);
       } finally {
-        setState(() => _isSubmitting = false);
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+          _safeRefreshModal();
+        }
       }
     }
   }
@@ -1176,8 +1382,6 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       ),
     );
   }
-
-
 
   // ============ BUILD ============
   @override
@@ -1412,84 +1616,121 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     final isExpanded = _expandedOvertimeIds.contains(item.id);
     final statusColor = item.statusColor;
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
       width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isExpanded
+              ? _AppColors.royalNavy.withOpacity(0.25)
+              : _AppColors.divider.withOpacity(0.8),
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color:
+                _AppColors.royalNavyDark.withOpacity(isExpanded ? 0.08 : 0.04),
+            blurRadius: isExpanded ? 16 : 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: Column(
-        children: [
-          // HEADER CARD
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () {
-              setState(() {
-                if (isExpanded) {
-                  _expandedOvertimeIds.remove(item.id);
-                } else {
-                  _expandedOvertimeIds.add(item.id);
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ============================================================
+            // HEADER CARD (SELALU TAMPIL)
+            // ============================================================
+            InkWell(
+              onTap: () {
+                final willExpand = !isExpanded;
+                setState(() {
+                  if (isExpanded) {
+                    _expandedOvertimeIds.remove(item.id);
+                  } else {
+                    _expandedOvertimeIds.add(item.id);
+                  }
+                });
+                if (willExpand) {
+                  _loadAttachments(item.id);
                 }
-              });
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: statusColor.withOpacity(0.10),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      item.statusIcon,
-                      color: statusColor,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // BARIS 1: IKON + TANGGAL + STATUS BADGE + CHEVRON
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        // DATE + STATUS
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                DateFormat(
-                                  'dd MMMM yyyy',
-                                  'id_ID',
-                                ).format(item.date),
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: statusColor.withOpacity(0.10),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            item.statusIcon,
+                            color: statusColor,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                DateFormat('EEEE, dd MMM yyyy', 'id_ID')
+                                    .format(item.date),
                                 style: const TextStyle(
-                                  fontSize: 15,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                   color: _AppColors.textPrimary,
+                                  letterSpacing: -0.1,
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 5,
+                              const SizedBox(height: 2),
+                              Text(
+                                'Shift ${item.shift.isEmpty ? '-' : item.shift}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: _AppColors.textSecondary,
+                                ),
                               ),
-                              decoration: BoxDecoration(
-                                color: statusColor.withOpacity(0.10),
-                                borderRadius: BorderRadius.circular(8),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: statusColor.withOpacity(0.10),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: statusColor,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
-                              child: Text(
+                              const SizedBox(width: 5),
+                              Text(
                                 item.statusDisplay,
                                 style: TextStyle(
                                   fontSize: 10,
@@ -1497,236 +1738,663 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                                   color: statusColor,
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 7),
-
-                        Text(
-                          item.reason.isEmpty ? '-' : item.reason,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: _AppColors.textPrimary,
-                            height: 1.4,
+                            ],
                           ),
                         ),
-
-                        const SizedBox(height: 10),
-
-                        // QUICK INFORMATION
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            _buildOvertimeMetaChip(
-                              Icons.work_outline_rounded,
-                              'Shift ${item.shift.isEmpty ? '-' : item.shift}',
-                            ),
-                            _buildOvertimeMetaChip(
-                              Icons.login_rounded,
-                              'In ${_formatTime(item.checkin)}',
-                            ),
-                            _buildOvertimeMetaChip(
-                              Icons.logout_rounded,
-                              'Out ${_formatTime(item.checkout)}',
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 9),
-
-                        Text(
-                          isExpanded
-                              ? 'Sembunyikan detail'
-                              : 'Tekan untuk melihat detail',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: _AppColors.textSecondary.withOpacity(0.8),
+                        const SizedBox(width: 4),
+                        AnimatedRotation(
+                          turns: isExpanded ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 220),
+                          child: const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: _AppColors.textSecondary,
+                            size: 22,
                           ),
                         ),
                       ],
                     ),
+
+                    const SizedBox(height: 12),
+
+                    // BARIS 2: ALASAN LEMBUR
+                    Text(
+                      item.reason.isEmpty
+                          ? 'Tidak ada keterangan'
+                          : item.reason,
+                      maxLines: isExpanded ? null : 2,
+                      overflow: isExpanded
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: _AppColors.textPrimary,
+                        height: 1.45,
+                      ),
+                    ),
+
+                    // BARIS 3: RINGKASAN JAM SINGKAT (HANYA SAAT TERTUTUP)
+                    if (!isExpanded) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _AppColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            _buildCompactTimeTag(
+                              icon: Icons.login_rounded,
+                              label: 'In',
+                              value: _formatTime(item.checkin),
+                              color: _AppColors.success,
+                            ),
+                            Container(
+                              width: 1,
+                              height: 12,
+                              margin:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              color: _AppColors.divider,
+                            ),
+                            _buildCompactTimeTag(
+                              icon: Icons.logout_rounded,
+                              label: 'Out',
+                              value: _formatTime(item.checkout),
+                              color: _AppColors.royalNavy,
+                            ),
+                            const Spacer(),
+                            Text(
+                              'Detail',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: _AppColors.royalNavy.withOpacity(0.85),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+
+            // ============================================================
+            // EXPANDED DETAIL (SEAMLESS PANEL)
+            // ============================================================
+            AnimatedSize(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.topCenter,
+              child: isExpanded
+                  ? Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                      decoration: BoxDecoration(
+                        color: _AppColors.surface.withOpacity(0.75),
+                        border: const Border(
+                          top: BorderSide(
+                            color: _AppColors.divider,
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // GRID JADWAL VS AKTUAL ABSENSI
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildDetailMetricBox(
+                                  icon: Icons.schedule_rounded,
+                                  title: 'Jadwal Kerja',
+                                  value:
+                                      '${_formatTime(item.schedulein)} - ${_formatTime(item.scheduleout)}',
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _buildDetailMetricBox(
+                                  icon: Icons.fingerprint_rounded,
+                                  title: 'Aktual Absensi',
+                                  value:
+                                      '${_formatTime(item.checkin)} - ${_formatTime(item.checkout)}',
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // TIMELINE APPROVAL
+                          _buildApprovalStatus(item),
+                          const SizedBox(height: 16),
+                          // BUKTI LEMBUR (PREVIEW ATTACHMENT)
+                          _buildAttachmentSection(item),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactTimeTag({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 5),
+        Text(
+          '$label ',
+          style: const TextStyle(
+            fontSize: 11,
+            color: _AppColors.textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 11,
+            color: _AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDetailMetricBox({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _AppColors.divider.withOpacity(0.8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 13, color: _AppColors.royalNavy),
+              const SizedBox(width: 5),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: _AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: _AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAttachmentSection(OvertimeHistory item) {
+    final isLoading = _loadingAttachmentIds.contains(item.id);
+    final attachments = _attachmentsCache[item.id] ?? [];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'BUKTI LEMBUR',
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: _AppColors.textSecondary,
+            letterSpacing: 0.7,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (isLoading)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _AppColors.divider.withOpacity(0.8)),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: _AppColors.primary,
+                ),
+              ),
+            ),
+          )
+        else if (attachments.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _AppColors.divider.withOpacity(0.8)),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.image_not_supported_outlined,
+                  size: 16,
+                  color: _AppColors.textMuted,
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'Tidak ada lampiran gambar',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _AppColors.textSecondary,
                   ),
-                  const SizedBox(width: 6),
-                  AnimatedRotation(
-                    turns: isExpanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 250),
-                    child: const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: _AppColors.royalNavyDark,
-                      size: 25,
+                ),
+              ],
+            ),
+          )
+        else
+          SizedBox(
+            height: 84,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: attachments.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final att = attachments[index];
+                return GestureDetector(
+                  onTap: () => _showImagePreview(attachments, index),
+                  child: Container(
+                    width: 84,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _AppColors.divider),
+                      color: Colors.white,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.memory(
+                            att.bytes,
+                            fit: BoxFit.cover,
+                          ),
+                          Positioned(
+                            right: 4,
+                            bottom: 4,
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.55),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Icon(
+                                Icons.zoom_in_rounded,
+                                color: Colors.white,
+                                size: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _showImagePreview(
+    List<OvertimeAttachment> attachments,
+    int initialIndex,
+  ) {
+    final pageController = PageController(initialPage: initialIndex);
+    int currentIndex = initialIndex;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.88),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final current = attachments[currentIndex];
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${currentIndex + 1}/${attachments.length} • ${current.fileName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.72,
+                    child: PageView.builder(
+                      controller: pageController,
+                      itemCount: attachments.length,
+                      onPageChanged: (idx) {
+                        setDialogState(() => currentIndex = idx);
+                      },
+                      itemBuilder: (context, idx) {
+                        return InteractiveViewer(
+                          minScale: 0.8,
+                          maxScale: 4.0,
+                          child: Center(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.memory(
+                                attachments[idx].bytes,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
-
-          // EXPANDED DETAIL
-          AnimatedSize(
-            duration: const Duration(milliseconds: 350),
-            curve: Curves.easeInOutCubic,
-            alignment: Alignment.topCenter,
-            child: isExpanded
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Divider(height: 20),
-                        _buildInfoRow(
-                          'Tanggal',
-                          DateFormat(
-                            'EEEE, d MMMM yyyy',
-                            'id_ID',
-                          ).format(item.date),
-                        ),
-                        const SizedBox(height: 9),
-                        _buildInfoRow('Shift', item.shift),
-                        const SizedBox(height: 9),
-                        _buildInfoRow(
-                          'Jam Kerja',
-                          '${_formatTime(item.schedulein)} - '
-                              '${_formatTime(item.scheduleout)}',
-                        ),
-                        const SizedBox(height: 9),
-                        _buildInfoRow(
-                          'Check In/Out',
-                          '${_formatTime(item.checkin)} / '
-                              '${_formatTime(item.checkout)}',
-                        ),
-                        const SizedBox(height: 9),
-                        _buildInfoRow('Alasan', item.reason),
-                        const Divider(height: 28),
-                        _buildApprovalStatus(item),
-                      ],
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOvertimeMetaChip(IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: _AppColors.surface,
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 13,
-            color: _AppColors.royalNavyDark,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: _AppColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoRow(String label, String value) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 90,
-          child: Text(label,
-              style: TextStyle(fontSize: 12, color: _AppColors.textSecondary)),
-        ),
-        Expanded(
-          child: Text(value,
-              style:
-                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-        ),
-      ],
+            );
+          },
+        );
+      },
     );
   }
 
   Widget _buildApprovalStatus(OvertimeHistory item) {
+    final approvers = [
+      if (item.namaApp1 != null && item.namaApp1!.trim().isNotEmpty)
+        {
+          'level': 'Level 1',
+          'nama': item.namaApp1,
+          'status': item.approve1,
+          'time': item.approve1time,
+        },
+      if (item.namaApp2 != null && item.namaApp2!.trim().isNotEmpty)
+        {
+          'level': 'Level 2',
+          'nama': item.namaApp2,
+          'status': item.approve2,
+          'time': item.approve2time,
+        },
+      if (item.namaApp3 != null && item.namaApp3!.trim().isNotEmpty)
+        {
+          'level': 'Level 3',
+          'nama': item.namaApp3,
+          'status': item.approve3,
+          'time': item.approve3time,
+        },
+      if (item.namaApp4 != null && item.namaApp4!.trim().isNotEmpty)
+        {
+          'level': 'Level 4',
+          'nama': item.namaApp4,
+          'status': item.approve4,
+          'time': item.approve4time,
+        },
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Approval Status',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        if (item.namaApp1 != null)
-          _buildApprovalRow(
-              'Approval 1', item.namaApp1!, item.approve1, item.approve1time),
-        if (item.namaApp2 != null)
-          _buildApprovalRow(
-              'Approval 2', item.namaApp2!, item.approve2, item.approve2time),
-        if (item.namaApp3 != null)
-          _buildApprovalRow(
-              'Approval 3', item.namaApp3!, item.approve3, item.approve3time),
-        if (item.namaApp4 != null)
-          _buildApprovalRow(
-              'Approval 4', item.namaApp4!, item.approve4, item.approve4time),
-        if (item.rejecttime != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text('Ditolak pada: ${_formatDateTime(item.rejecttime)}',
-                style: const TextStyle(fontSize: 11, color: _AppColors.error)),
+        const Text(
+          'STATUS APPROVAL',
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: _AppColors.textSecondary,
+            letterSpacing: 0.7,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (approvers.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _AppColors.divider.withOpacity(0.8)),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: _AppColors.textMuted,
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'Belum ada daftar approver terhubung',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _AppColors.divider.withOpacity(0.8)),
+            ),
+            child: Column(
+              children: approvers.asMap().entries.map((entry) {
+                final index = entry.key;
+                final app = entry.value;
+                final isLast = index == approvers.length - 1;
+                return _buildApprovalStepRow(
+                  level: app['level']!,
+                  nama: app['nama']!,
+                  status: app['status'],
+                  time: app['time'],
+                  isLast: isLast,
+                );
+              }).toList(),
+            ),
+          ),
+        if (item.rejecttime != null && item.rejecttime!.isNotEmpty)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: _AppColors.error.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.cancel_outlined,
+                  size: 15,
+                  color: _AppColors.error,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Ditolak pada ${_formatDateTime(item.rejecttime)}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: _AppColors.error,
+                  ),
+                ),
+              ],
+            ),
           ),
       ],
     );
   }
 
-  Widget _buildApprovalRow(
-      String level, String nama, String? status, String? time) {
+  Widget _buildApprovalStepRow({
+    required String level,
+    required String nama,
+    required String? status,
+    required String? time,
+    required bool isLast,
+  }) {
     final normalizedStatus = (status ?? 'Pending').toLowerCase();
     final isApproved = normalizedStatus == 'approved';
     final isRejected = normalizedStatus == 'rejected';
-    Color statusColor = isApproved
+
+    final Color stepColor = isApproved
         ? _AppColors.success
         : isRejected
             ? _AppColors.error
             : _AppColors.warning;
-    String statusText = isApproved
-        ? '✓ Disetujui'
+
+    final IconData stepIcon = isApproved
+        ? Icons.check_rounded
         : isRejected
-            ? '✕ Ditolak'
-            : '⏳ Menunggu';
+            ? Icons.close_rounded
+            : Icons.access_time_rounded;
+
+    String statusLabel = isApproved
+        ? 'Disetujui'
+        : isRejected
+            ? 'Ditolak'
+            : 'Menunggu';
+
     if (isApproved && time != null && time.isNotEmpty) {
-      statusText = '✓ Disetujui ${_formatDateTime(time)}';
+      statusLabel = 'Disetujui • ${_formatDateTime(time)}';
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+
+    return IntrinsicHeight(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-              width: 70,
-              child: Text('$level:', style: const TextStyle(fontSize: 11))),
+          // INDIKATOR BULAT + GARIS VERTIKAL
+          Column(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: stepColor.withOpacity(0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(stepIcon, size: 13, color: stepColor),
+              ),
+              if (!isLast)
+                Expanded(
+                  child: Container(
+                    width: 1.5,
+                    margin: const EdgeInsets.symmetric(vertical: 3),
+                    color: _AppColors.divider,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 10),
+          // NAMA APPROVER + STATUS
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(nama,
-                    style: const TextStyle(
-                        fontSize: 11, fontWeight: FontWeight.w500)),
-                Text(statusText,
-                    style: TextStyle(fontSize: 10, color: statusColor)),
-              ],
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          nama,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _AppColors.surface,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          level,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            color: _AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    statusLabel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: stepColor,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -1743,7 +2411,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     }
   }
 
-  Widget _buildFileUploadSection() {
+  Widget _buildFileUploadSection({
+    required StateSetter setModalState,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1764,7 +2434,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
             children: [
               if (_selectedFiles.length < MAX_FILES)
                 GestureDetector(
-                  onTap: _pickImage,
+                  onTap: () => _pickImage(setModalState: setModalState),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 20),
                     decoration: BoxDecoration(
@@ -1816,7 +2486,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                       child:
                           const Icon(Icons.delete_rounded, color: Colors.white),
                     ),
-                    onDismissed: (_) => _removeFile(index),
+                    onDismissed: (_) =>
+                        _removeFile(index, setModalState: setModalState),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 12),
@@ -1849,7 +2520,8 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                             ),
                           ),
                           IconButton(
-                            onPressed: () => _removeFile(index),
+                            onPressed: () => _removeFile(index,
+                                setModalState: setModalState),
                             icon: Icon(Icons.close_rounded,
                                 size: 20, color: _AppColors.textMuted),
                           ),
@@ -2245,7 +2917,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     );
   }
 
-  Widget _buildOvertimeTypeSelector() {
+  Widget _buildOvertimeTypeSelector({
+    required StateSetter setModalState,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2274,6 +2948,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                             _resetOvertimeFields();
                           }
                         });
+                        setModalState(() {});
                       }
                     : null,
               ),
@@ -2300,6 +2975,7 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
                             _resetOvertimeFields();
                           }
                         });
+                        setModalState(() {});
                       }
                     : null,
               ),
@@ -2598,7 +3274,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     );
   }
 
-  Widget _buildReasonField() {
+  Widget _buildReasonField({
+    required StateSetter setModalState,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2644,7 +3322,10 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
             validator: (value) => (value == null || value.isEmpty)
                 ? 'Alasan lembur harus diisi'
                 : null,
-            onChanged: (value) => _reason = value,
+            onChanged: (value) {
+              setState(() => _reason = value);
+              setModalState(() {});
+            },
           ),
         ),
       ],
@@ -2693,7 +3374,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
     );
   }
 
-  Widget _buildSubmitButton() {
+  Widget _buildSubmitButton({
+    required StateSetter setModalState,
+  }) {
     final bool canSubmit = !_isSubmitting &&
         _selectedAttendance != null &&
         _selectedAttendance!.hasCheckin &&
@@ -2725,7 +3408,9 @@ class _OvertimeSubmissionPageState extends State<OvertimeSubmissionPage>
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: canSubmit ? _submitOvertime : null,
+          onTap: canSubmit
+              ? () => _submitOvertime(setModalState: setModalState)
+              : null,
           borderRadius: BorderRadius.circular(16),
           child: Center(
             child: _isSubmitting

@@ -21,7 +21,7 @@ const Color _kBad = Color(0xFFDC2626);
 const Color _kWarn = Color(0xFFF59E0B);
 
 // ====== KONFIGURASI API ======
-const String _kBaseUrl = "http://localhost:8000";
+const String _kBaseUrl = "http://192.168.0.5:8000";
 
 // ====== CACHE KEYS ======
 const String _kCacheLocKey = 'cached_location_data_v1';

@@ -566,7 +566,7 @@ class _HomePageState extends State<HomePage> {
       slivers: [
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 430,
+            height: 485,
             child: Stack(
               clipBehavior: Clip.none,
               children: [

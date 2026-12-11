@@ -27,7 +27,7 @@ class ConnectionService {
   int _failures = 0;
 
   // Ganti dengan URL API ping milik aplikasi.
-  static const String pingUrl = 'http://localhost:8000/api/ping';
+  static const String pingUrl = 'http://192.168.0.5:8000/api/ping';
 
   void start() {
     if (_started) return;
